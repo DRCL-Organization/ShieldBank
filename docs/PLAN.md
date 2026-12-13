@@ -103,10 +103,10 @@ Gata când: testele trec pentru fonduri insuficiente (400) și sumă negativă (
 
 ➜ **Sincronizare 2:** îi dai lui Dragoș `withdraw()` pentru testul de stres pe bază de date.
 
-**Pasul 5. Alerta pe email.** Peste pragul `LARGE_TRANSFER_THRESHOLD` din `.env` se trimite un email, cu `transaction.on_commit`, pe un `threading.Thread`, ca transferul să nu aștepte după email.
+**Pasul 5. Alerta pe email.** (gata) Peste pragul `LARGE_TRANSFER_THRESHOLD` din `.env` se trimite un email, cu `transaction.on_commit`, pe un `threading.Thread`, ca transferul să nu aștepte după email.
 Gata când: transferul de 6.000 RON afișează emailul în consolă.
 
-**Pasul 6. Middleware.** `AuditMiddleware` (ip, user, metodă, cale, status, latență, header `X-Response-Time`) și `RateLimitMiddleware` (fereastră glisantă per IP, răspuns 429 cu `Retry-After`, limita din `.env`).
+**Pasul 6. Middleware.** (gata) `AuditMiddleware` (ip, user, metodă, cale, status, latență, header `X-Response-Time`) și `RateLimitMiddleware` (fereastră glisantă per IP, răspuns 429 cu `Retry-After`, limita din `.env`), cu limită separată și mai mică pentru login.
 Gata când: testul arată că cererea peste limită primește 429 și că fiecare cerere apare în `AuditLog`.
 
 **Pasul 7. CORS și frontendul de bază.** `django-cors-headers` doar pentru originea frontendului. În `frontend/`: `api.js` (cereri cu `Authorization: Bearer`, refresh când expiră tokenul, tratarea erorilor), meniul comun, paginile de login, conturi și transfer, cu stări de încărcare, gol și eroare.
@@ -114,7 +114,7 @@ Gata când: din browser te poți loga, îți vezi conturile și faci un transfer
 
 ➜ **Sincronizare 3:** Dragoș folosește `api.js` și meniul pentru paginile lui.
 
-**Pasul 8. Securizare și deploy.** `DEBUG=False`, `SECRET_KEY` doar din mediu, fără valoare implicită, `ALLOWED_HOSTS`, HTTPS, CORS doar pentru adresa frontendului de pe Render, IP-ul real luat corect din spatele proxy-ului pentru rate limiting, parole noi pentru utilizatorii din seed și pentru admin. Apoi deploy pe Render, `migrate` și `seed` pe baza de acolo.
+**Pasul 8. Securizare și deploy.** `DEBUG=False`, `SECRET_KEY` doar din mediu, fără valoare implicită, `ALLOWED_HOSTS`, HTTPS, CORS doar pentru adresa frontendului de pe Render, IP-ul real luat corect din spatele proxy-ului pentru rate limiting (se schimbă doar `client_ip()` din `audit/middleware.py`), gunicorn cu un singur proces și mai multe fire, pentru că limitatorul ține cererile în memoria procesului, parole noi pentru utilizatorii din seed și pentru admin. Apoi deploy pe Render, `migrate` și `seed` pe baza de acolo.
 Gata când: `python manage.py check --deploy` nu mai dă avertismente și aplicația merge de la adresa publică.
 
 **Pasul 9. README.** Ce face aplicația, cum rulezi local, cum faci seed, adresa publică, ce e simulat.

@@ -2,6 +2,7 @@ import threading
 from decimal import Decimal
 
 import pytest
+from django.core import mail
 from django.db import connection
 from django.db.models import Sum
 from rest_framework.test import APIClient
@@ -64,6 +65,12 @@ def run_at_once(count, action):
     for thread in threads:
         thread.join()
     return outcomes
+
+
+def wait_for_alerts():
+    for thread in threading.enumerate():
+        if thread.name == 'large-transfer-alert':
+            thread.join()
 
 
 def send(client, from_account, to_iban, amount):
@@ -253,3 +260,50 @@ def test_retrageri_simultane_nu_trec_de_sold(ana_account):
     assert sum(isinstance(outcome, InsufficientFunds) for outcome in outcomes) == 5
     assert ana_account.balance == Decimal('0.00')
     assert Transaction.objects.count() == 10
+
+
+@pytest.mark.django_db
+def test_transferul_peste_prag_trimite_email_dupa_commit(
+    client, ana_account, mihai_account, settings, django_capture_on_commit_callbacks
+):
+    settings.LARGE_TRANSFER_THRESHOLD = Decimal('5000')
+    ana_account.balance = Decimal('10000.00')
+    ana_account.save()
+
+    with django_capture_on_commit_callbacks(execute=True):
+        response = send(client, ana_account, mihai_account.iban, '6000.00')
+    wait_for_alerts()
+
+    assert response.status_code == 201
+    assert len(mail.outbox) == 1
+    assert mail.outbox[0].to == ['ana@example.com']
+    assert mail.outbox[0].subject == 'Transfer de 6000.00 RON din contul tău'
+    assert mihai_account.iban in mail.outbox[0].body
+
+
+@pytest.mark.django_db
+def test_transferul_egal_cu_pragul_nu_trimite_email(
+    client, ana_account, mihai_account, settings, django_capture_on_commit_callbacks
+):
+    settings.LARGE_TRANSFER_THRESHOLD = Decimal('500')
+
+    with django_capture_on_commit_callbacks(execute=True):
+        response = send(client, ana_account, mihai_account.iban, '500.00')
+    wait_for_alerts()
+
+    assert response.status_code == 201
+    assert mail.outbox == []
+
+
+@pytest.mark.django_db
+def test_transferul_refuzat_nu_trimite_email(
+    client, ana_account, mihai_account, settings, django_capture_on_commit_callbacks
+):
+    settings.LARGE_TRANSFER_THRESHOLD = Decimal('500')
+
+    with django_capture_on_commit_callbacks(execute=True):
+        response = send(client, ana_account, mihai_account.iban, '6000.00')
+    wait_for_alerts()
+
+    assert response.status_code == 400
+    assert mail.outbox == []
