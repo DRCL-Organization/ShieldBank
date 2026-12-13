@@ -7,11 +7,11 @@ Acesta e contractul dintre Claudiu și Dragoș. Numele de aici (tabele, câmpuri
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"primaryColor": "#FFFFFF", "primaryTextColor": "#1B1F23", "primaryBorderColor": "#1B1F23", "lineColor": "#5A6570", "fontFamily": "Arial"}}}%%
 flowchart LR
-  browser["Frontend HTML + JS<br/>localhost:5500"] -- "JSON, cookie de sesiune" --> mw["Middleware<br/>audit + rate limit"]
+  browser["Frontend HTML + JS<br/>localhost:5500"] -- "JSON, token JWT în header" --> mw["Middleware<br/>audit + rate limit"]
   mw --> api["Django + DRF<br/>localhost:8000"]
   api --> db[("PostgreSQL")]
   api -- "100.000 simulări, în bucăți" --> pool["ProcessPoolExecutor<br/>risk"]
-  api -- "trăsături din istoric" --> model["Model scikit-learn<br/>scoring"]
+  api -- "trăsături din istoric" --> model["Naive Bayes + regresie logistică<br/>scoring"]
   api -. "transfer peste prag, pe un thread" .-> mail[/"Email<br/>consolă sau Mailtrap"/]
   stress["Comenzi de stres<br/>50 de thread-uri"] -- "withdraw()" --> db
 ```
@@ -28,7 +28,9 @@ backend/
     settings.py               citește totul din .env
     urls.py                   include rutele fiecărei aplicații
   accounts/                   Claudiu
-    models.py                 User
+    models.py                 User (login cu email)
+    managers.py               UserManager: create_user, create_superuser
+    urls.py, views.py         login, refresh, logout
   banking/                    Claudiu
     models.py                 BankAccount, Transaction, AuditLog
     services.py               transfer(), withdraw()
@@ -71,8 +73,7 @@ erDiagram
   USER ||--o{ AUDIT_LOG : "face cereri"
   USER {
     int id PK
-    varchar username "unic, folosit la login"
-    varchar email "unic, primește alertele"
+    varchar email "unic, folosit la login și la alerte"
     varchar first_name
     varchar last_name
   }
@@ -145,30 +146,41 @@ Reguli comune:
 
 - Sumele de bani vin și pleacă ca **text** (`"6000.00"`), nu ca număr, ca să nu se piardă bani pe rotunjiri în JavaScript. VaR-ul și scorul sunt estimări, deci vin ca numere.
 - Erorile au forma standard din DRF: `{"detail": "mesaj"}` sau, la formulare, `{"amount": ["mesaj"]}`. Mesajele sunt în română și spun ce să facă utilizatorul.
-- Fără sesiune, orice endpoint în afară de `csrf` și `login` răspunde cu 403. Frontendul îl trimite atunci la login.
+- Fără token valid, orice endpoint în afară de `login` și `refresh` răspunde cu 401. Frontendul încearcă o dată `refresh`, iar dacă nici acela nu merge, trimite utilizatorul la login.
 
 Exemplele de mai jos au cifre inventate. Rezultatele reale le notăm după ce rulăm codul.
 
 ### Autentificare
 
-Frontendul și API-ul sunt pe adrese diferite, deci frontendul nu poate citi mereu cookie-ul `csrftoken`. După deploy, pe Render, cele două sunt chiar pe domenii diferite. De aceea tokenul CSRF îl luăm din corpul răspunsului, îl ținem în memorie și îl trimitem în header-ul `X-CSRFToken` la fiecare `POST`.
+Folosim JWT cu `djangorestframework-simplejwt`, ca în Cursul 5. La login, clientul primește două tokenuri:
 
-**`GET /api/auth/csrf/`** → 200
+- `access`, valabil 15 minute, pe care frontendul îl trimite la fiecare cerere în header-ul `Authorization: Bearer <access>`;
+- `refresh`, valabil o zi, cu care cere un `access` nou când cel vechi expiră.
 
-```json
-{ "csrfToken": "k3J9…" }
-```
+Tokenurile sunt semnate cu `SECRET_KEY`. Pentru că tokenul merge în header și nu într-un cookie, nu avem nevoie de CSRF între frontend și API. Frontendul ține tokenurile în `sessionStorage`, care se golește când se închide tab-ul.
 
 **`POST /api/auth/login/`**
 
 ```json
-{ "username": "ana.popescu", "password": "…" }
+{ "email": "ana.popescu@example.com", "password": "…" }
 ```
 
-→ 200 cu același corp ca `GET /api/me/`, plus cookie-ul de sesiune (httpOnly).
-→ 400 `{"detail": "Utilizatorul sau parola nu sunt corecte."}`
+→ 200
 
-**`POST /api/auth/logout/`** → 204
+```json
+{
+  "email": "ana.popescu@example.com",
+  "full_name": "Ana Popescu",
+  "access": "eyJhbGciOi…",
+  "refresh": "eyJhbGciOi…"
+}
+```
+
+→ 401 `{"detail": "Emailul sau parola nu sunt corecte."}`
+
+**`POST /api/auth/refresh/`** cu `{"refresh": "…"}` → 200 `{"access": "…", "refresh": "…"}`. Refresh-ul vechi intră pe lista neagră, deci nu mai poate fi folosit.
+
+**`POST /api/auth/logout/`** cu `{"refresh": "…"}` → 205. Refresh-ul intră pe lista neagră (`token_blacklist`), iar `access`-ul expiră singur în cel mult 15 minute.
 
 ### Clientul și conturile lui
 
@@ -177,7 +189,6 @@ Frontendul și API-ul sunt pe adrese diferite, deci frontendul nu poate citi mer
 ```json
 {
   "id": 1,
-  "username": "ana.popescu",
   "first_name": "Ana",
   "last_name": "Popescu",
   "email": "ana.popescu@example.com",
@@ -317,7 +328,7 @@ Datele de antrenare sunt sintetice: comanda `train_scoring` generează clienți 
 
 ```json
 [
-  { "created_at": "2026-12-13T22:15:03+02:00", "ip": "127.0.0.1", "username": "ana.popescu", "method": "POST", "path": "/api/transfers/", "status_code": 201, "latency_ms": 38.2, "blocked": false }
+  { "created_at": "2026-12-13T22:15:03+02:00", "ip": "127.0.0.1", "email": "ana.popescu@example.com", "method": "POST", "path": "/api/transfers/", "status_code": 201, "latency_ms": 38.2, "blocked": false }
 ]
 ```
 
@@ -346,7 +357,7 @@ sequenceDiagram
   participant S as transfer()
   participant D as PostgreSQL
   A->>F: completează 6.000 RON și apasă „Trimite banii”
-  F->>M: POST /api/transfers/ cu X-CSRFToken
+  F->>M: POST /api/transfers/ cu Authorization: Bearer
   M->>M: verifică limita pentru IP, pornește cronometrul
   M->>V: cererea trece
   V->>S: transfer(user=Ana, ...)
@@ -393,12 +404,11 @@ E același principiu ca la calculul lui π din curs: fiecare proces primește o 
 
 | Variabilă | Exemplu local | Pentru ce |
 |---|---|---|
-| `SECRET_KEY` | un șir lung, generat | Semnează sesiunile. Fără valoare implicită |
+| `SECRET_KEY` | un șir lung, generat | Semnează tokenurile JWT. Fără valoare implicită |
 | `DEBUG` | `True` | `False` pe Render |
 | `DATABASE_URL` | `postgres://shieldbank:shieldbank@localhost:5432/shieldbank` | Conexiunea la Postgres |
 | `ALLOWED_HOSTS` | `localhost,127.0.0.1` | |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5500` | Singura adresă de unde browserul poate chema API-ul |
-| `CSRF_TRUSTED_ORIGINS` | `http://localhost:5500` | |
 | `LARGE_TRANSFER_THRESHOLD` | `5000` | De la ce sumă (RON) pleacă alerta pe email |
 | `EMAIL_URL` | `consolemail://` | `smtp+tls://…` pentru Mailtrap |
 | `DEFAULT_FROM_EMAIL` | `alerte@shieldbank.local` | |

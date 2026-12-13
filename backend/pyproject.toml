@@ -1,0 +1,14 @@
+[tool.ruff]
+line-length = 100
+extend-exclude = ["*/migrations/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "DJ"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "shieldbank.settings"
+python_files = ["tests.py", "test_*.py"]
+addopts = "-q"
+
+[tool.ruff.format]
+quote-style = "single"

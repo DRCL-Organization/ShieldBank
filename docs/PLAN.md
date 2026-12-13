@@ -16,7 +16,7 @@ ShieldBank este nucleul unei bănci digitale mici. Face transferuri corecte chia
 |---|---|
 | **Django** | `accounts.User` custom, DRF cu serializere imbricate User → BankAccount → Transaction, middleware de audit și rate limiting, CORS, alerte pe email |
 | **Multithreading** | Testul de stres cu 50 de fire pe același cont (fără sincronizare vs `threading.Lock` și `select_for_update`), emailul de alertă trimis pe un fir separat, scriptul de încărcare care atacă API-ul din mai multe fire |
-| **ML** | Credit scoring cu scikit-learn: Logistic Regression comparată cu Naive Bayes, pe trăsături din istoricul de tranzacții |
+| **ML** | Credit scoring: Naive Bayes scris de mână, ca în laboratorul 6, comparat cu regresia logistică din scikit-learn, pe trăsături din istoricul de tranzacții |
 | Multiprocessing (din curs) | Motorul Monte Carlo cu `ProcessPoolExecutor`, 100.000 de simulări, VaR 95% și 99%, speedup față de un singur nucleu |
 
 Primele trei sunt obligatorii și au prioritate față de orice altceva.
@@ -40,12 +40,12 @@ Ce e simulat: clienții sunt generați de comanda `seed`, datele de antrenare pe
 |---|---|
 | Server | Django 5 + Django REST Framework |
 | Bază de date | PostgreSQL în Docker. Pe SQLite `select_for_update` e ignorat și testul de concurență n-ar dovedi nimic |
-| Login | Autentificarea Django, sesiune în cookie httpOnly + CSRF |
+| Login | User cu login pe email și JWT (`djangorestframework-simplejwt`), ca în laboratorul 5 și Cursul 5 |
 | Frontend | Separat de backend, pe alt port: HTML + JS, cu Chart.js pentru grafice. Cu deadline mâine, fără React |
 | Configurare | `django-environ`, `.env` în `.gitignore`, `.env.example` în repo |
 | Email | Backend de consolă, SMTP Mailtrap opțional |
 | Concurență | `threading`, `concurrent.futures`, NumPy |
-| ML | scikit-learn, pandas, joblib |
+| ML | Naive Bayes scris de mână, scikit-learn pentru regresia logistică, joblib |
 | Verificări | `ruff`, `pytest-django`, GitHub Actions |
 | Documentație API | `drf-spectacular` (Swagger), ca frontendul și profesorul să vadă endpointurile |
 | Găzduire (la final) | Render: serviciu web pentru Django, Postgres gestionat, site static pentru frontend |
@@ -87,7 +87,7 @@ Fiecare are câte un pachet complet: backend, pagina din frontend și testele pe
 
 ### Claudiu: Core Banking & Security
 
-**Pasul 1. Scheletul.** Proiect Django în `backend/`, Postgres din `docker compose`, `.env` și `.env.example`, `accounts.User` custom **înainte de primul `migrate`**, CI cu ruff și pytest. Adaugi de la început aplicațiile goale `risk`, `scoring` și `stress`, ca Dragoș să aibă unde lucra.
+**Pasul 1. Scheletul.** (gata) Proiect Django în `backend/`, Postgres din `docker compose`, `.env` și `.env.example`, `accounts.User` custom **înainte de primul `migrate`**, CI cu ruff și pytest. Adaugi de la început aplicațiile goale `risk`, `scoring` și `stress`, ca Dragoș să aibă unde lucra.
 Gata când: dintr-o clonă curată, `docker compose up` și `migrate` merg, iar CI e verde.
 
 ➜ **Sincronizare 1:** Dragoș face pull și lucrează în aplicațiile lui.
@@ -95,7 +95,7 @@ Gata când: dintr-o clonă curată, `docker compose up` și `migrate` merg, iar 
 **Pasul 2. Modelele și datele inițiale.** `BankAccount` și `Transaction` cu constrângeri, pagini în admin, comanda `seed` cu 5 clienți credibili (nume românești, IBAN `RO…`, RON, câteva luni de tranzacții).
 Gata când: `python manage.py seed` golește și reumple baza.
 
-**Pasul 3. API-ul relațional.** Serializere imbricate User → conturi → tranzacții, `GET /api/me/`, login și logout cu sesiune, paginare pe tranzacții, Swagger.
+**Pasul 3. API-ul relațional.** Serializere imbricate User → conturi → tranzacții, `GET /api/me/`, login, refresh și logout cu JWT, paginare pe tranzacții, Swagger.
 Gata când: Ana își vede doar conturile ei, iar testul pentru contul altcuiva primește 404.
 
 **Pasul 4. Transferul atomic.** `banking/services.py` cu `transfer()` și `withdraw()`: `transaction.atomic` + `select_for_update`, conturile blocate în ordinea id-ului ca să nu apară deadlock, validări. Endpoint `POST /api/transfers/`.
@@ -109,12 +109,12 @@ Gata când: transferul de 6.000 RON afișează emailul în consolă.
 **Pasul 6. Middleware.** `AuditMiddleware` (ip, user, metodă, cale, status, latență, header `X-Response-Time`) și `RateLimitMiddleware` (fereastră glisantă per IP, răspuns 429 cu `Retry-After`, limita din `.env`).
 Gata când: testul arată că cererea peste limită primește 429 și că fiecare cerere apare în `AuditLog`.
 
-**Pasul 7. CORS și frontendul de bază.** `django-cors-headers` doar pentru originea frontendului, cookie-uri cu `credentials`. În `frontend/`: `api.js` (cereri cu cookie și CSRF, tratarea erorilor), meniul comun, paginile de login, conturi și transfer, cu stări de încărcare, gol și eroare.
+**Pasul 7. CORS și frontendul de bază.** `django-cors-headers` doar pentru originea frontendului. În `frontend/`: `api.js` (cereri cu `Authorization: Bearer`, refresh când expiră tokenul, tratarea erorilor), meniul comun, paginile de login, conturi și transfer, cu stări de încărcare, gol și eroare.
 Gata când: din browser te poți loga, îți vezi conturile și faci un transfer.
 
 ➜ **Sincronizare 3:** Dragoș folosește `api.js` și meniul pentru paginile lui.
 
-**Pasul 8. Securizare și deploy.** `DEBUG=False`, `SECRET_KEY` doar din mediu, fără valoare implicită, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, cookie-uri `Secure`, HTTPS, CORS doar pentru adresa frontendului de pe Render, IP-ul real luat corect din spatele proxy-ului pentru rate limiting, parole noi pentru utilizatorii din seed și pentru admin. Apoi deploy pe Render, `migrate` și `seed` pe baza de acolo.
+**Pasul 8. Securizare și deploy.** `DEBUG=False`, `SECRET_KEY` doar din mediu, fără valoare implicită, `ALLOWED_HOSTS`, HTTPS, CORS doar pentru adresa frontendului de pe Render, IP-ul real luat corect din spatele proxy-ului pentru rate limiting, parole noi pentru utilizatorii din seed și pentru admin. Apoi deploy pe Render, `migrate` și `seed` pe baza de acolo.
 Gata când: `python manage.py check --deploy` nu mai dă avertismente și aplicația merge de la adresa publică.
 
 **Pasul 9. README.** Ce face aplicația, cum rulezi local, cum faci seed, adresa publică, ce e simulat.
@@ -132,10 +132,10 @@ Gata când: același seed dă același VaR, VaR 99% ≥ VaR 95%, iar tabelul are
 **Pasul 3. Endpointul și pagina de risc.** `GET /api/risk/var/?simulations=100000` pentru portofoliul clientului logat, cu plafon de simulări, distribuția pierderilor și rezultatul benchmark-ului. Pagina `risk.html`: butonul „Rulează simularea”, VaR 95% și 99%, histograma cu Chart.js și tabelul de speedup.
 Gata când: pagina de risc merge din browser și arată doar conturile clientului logat.
 
-**Pasul 4. Credit scoring.** În `scoring/`: trăsături din istoric (venit lunar mediu, raport cheltuieli/venit, volatilitatea soldului, zile cu sold sub 100 RON, vechimea contului), un generator de date sintetice etichetate, antrenare Logistic Regression și Gaussian Naive Bayes, acuratețe și ROC AUC pe set de test, model salvat cu joblib. Comanda `train_scoring`.
+**Pasul 4. Credit scoring.** În `scoring/`: trăsături din istoric (venit lunar mediu, raport cheltuieli/venit, volatilitatea soldului, zile cu sold sub 100 RON, vechimea contului), un generator de date sintetice etichetate, Naive Bayes gaussian scris de mână (`fit`, `predict`, probabilitatea a priori, media și varianța pe clasă), comparat cu regresia logistică din scikit-learn; acuratețe, matrice de confuzie și F1 pe setul de test, ca în laboratorul 6; modelul ales salvat cu joblib. Comanda `train_scoring`.
 Gata când: comanda afișează comparația celor două modele și salvează modelul mai bun.
 
-**Pasul 5. Endpointul și pagina de scor.** `GET /api/credit-score/` cu scor 0–100, decizie și top 3 motive din coeficienții modelului. Pagina `score.html` le arată pe toate, cu motivele scrise în română.
+**Pasul 5. Endpointul și pagina de scor.** `GET /api/credit-score/` cu scor 0–100, decizie și cele 3 trăsături care au tras scorul cel mai mult în sus sau în jos. Pagina `score.html` le arată pe toate, cu motivele scrise în română.
 Gata când: pagina de scor arată scorul Anei din browser.
 
 **Pasul 6. Race condition pe bază de date.** Comanda `race_db`: resetează soldul și pornește 50 de fire. Varianta nesigură citește soldul, scade în Python și salvează, fără lock și fără `F()`. Varianta sigură folosește `withdraw()` cu `select_for_update`. Fiecare fir își închide conexiunea. Raport: sold așteptat, sold obținut, retrageri pierdute.
