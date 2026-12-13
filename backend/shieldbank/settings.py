@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal
 from pathlib import Path
 
 import environ
@@ -27,9 +28,12 @@ INSTALLED_APPS = [
     'risk',
     'scoring',
     'stress',
+    'audit',
 ]
 
 MIDDLEWARE = [
+    'audit.middleware.AuditMiddleware',
+    'audit.middleware.RateLimitMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -100,3 +104,11 @@ SPECTACULAR_SETTINGS = {
     'TITLE': 'ShieldBank API',
     'VERSION': '0.1.0',
 }
+
+LARGE_TRANSFER_THRESHOLD = Decimal(env('LARGE_TRANSFER_THRESHOLD', default='5000'))
+EMAIL_BACKEND = env('EMAIL_BACKEND', default='django.core.mail.backends.console.EmailBackend')
+DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', default='alerte@shieldbank.local')
+
+RATE_LIMIT_REQUESTS = env.int('RATE_LIMIT_REQUESTS', default=100)
+LOGIN_RATE_LIMIT_REQUESTS = env.int('LOGIN_RATE_LIMIT_REQUESTS', default=5)
+RATE_LIMIT_WINDOW_SECONDS = env.int('RATE_LIMIT_WINDOW_SECONDS', default=60)
