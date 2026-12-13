@@ -3,7 +3,9 @@ from datetime import timedelta
 from decimal import Decimal
 
 import environ
-from django.core.management.base import BaseCommand
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
@@ -104,6 +106,10 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         password = environ.Env()('SEED_PASSWORD')
+        try:
+            validate_password(password)
+        except ValidationError as error:
+            raise CommandError(f'SEED_PASSWORD e prea slabă: {" ".join(error.messages)}') from error
         random.seed(42)
 
         self.accounts = {}
