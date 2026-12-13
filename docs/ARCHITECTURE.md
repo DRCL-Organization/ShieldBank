@@ -1,0 +1,408 @@
+# Arhitectura ShieldBank
+
+Acesta e contractul dintre Claudiu și Dragoș. Numele de aici (tabele, câmpuri, endpointuri, funcții) sunt exact cele din cod. Dacă unul dintre voi vrea să schimbe ceva, întâi îl schimbă aici și îi spune celuilalt.
+
+## Ce vorbește cu ce
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#FFFFFF", "primaryTextColor": "#1B1F23", "primaryBorderColor": "#1B1F23", "lineColor": "#5A6570", "fontFamily": "Arial"}}}%%
+flowchart LR
+  browser["Frontend HTML + JS<br/>localhost:5500"] -- "JSON, cookie de sesiune" --> mw["Middleware<br/>audit + rate limit"]
+  mw --> api["Django + DRF<br/>localhost:8000"]
+  api --> db[("PostgreSQL")]
+  api -- "100.000 simulări, în bucăți" --> pool["ProcessPoolExecutor<br/>risk"]
+  api -- "trăsături din istoric" --> model["Model scikit-learn<br/>scoring"]
+  api -. "transfer peste prag, pe un thread" .-> mail[/"Email<br/>consolă sau Mailtrap"/]
+  stress["Comenzi de stres<br/>50 de thread-uri"] -- "withdraw()" --> db
+```
+
+Linia punctată și chenarul înclinat sunt servicii din afară. Emailul e simulat: în dezvoltare apare în consola serverului.
+
+## Structura codului
+
+Fiecare aplicație Django are un singur proprietar, ca să nu lucrați amândoi în aceleași fișiere.
+
+```
+backend/
+  shieldbank/                 Claudiu
+    settings.py               citește totul din .env
+    urls.py                   include rutele fiecărei aplicații
+  accounts/                   Claudiu
+    models.py                 User
+  banking/                    Claudiu
+    models.py                 BankAccount, Transaction, AuditLog
+    services.py               transfer(), withdraw()
+    exceptions.py             AccountNotFound, InsufficientFunds, SameAccount
+    serializers.py            User → conturi → tranzacții
+    views.py                  auth, me, tranzacții, transfer, audit
+    middleware.py             AuditMiddleware, RateLimitMiddleware
+    alerts.py                 emailul pentru transferuri mari, pe thread
+    management/commands/seed.py
+  risk/                       Dragoș
+    portfolio.py              randamentul și volatilitatea pe tip de cont
+    montecarlo.py             simulate_chunk(), run_simulation()
+    views.py                  GET /api/risk/var/
+    management/commands/benchmark_var.py
+  scoring/                    Dragoș
+    features.py               cele 5 trăsături din istoric
+    training.py               date sintetice, antrenare, comparația modelelor
+    views.py                  GET /api/credit-score/
+    management/commands/train_scoring.py
+  stress/                     Dragoș
+    race_memory.py            race condition pe un cont din memorie
+    load_test.py              100 de cereri din mai multe thread-uri
+    management/commands/race_db.py
+frontend/
+  index.html, api.js, app.js  Claudiu: login, conturi, transfer
+  risk.html, risk.js          Dragoș
+  score.html, score.js        Dragoș
+  style.css                   Claudiu
+```
+
+Regula: view-urile doar citesc cererea, cheamă o funcție și întorc răspunsul. Logica stă în `services.py`, `montecarlo.py` și `features.py`, unde se poate testa fără HTTP.
+
+## Tabelele
+
+```mermaid
+erDiagram
+  USER ||--o{ BANK_ACCOUNT : "are"
+  BANK_ACCOUNT ||--o{ TRANSACTION : "trimite (from_account)"
+  BANK_ACCOUNT ||--o{ TRANSACTION : "primește (to_account)"
+  USER ||--o{ AUDIT_LOG : "face cereri"
+  USER {
+    int id PK
+    varchar username "unic, folosit la login"
+    varchar email "unic, primește alertele"
+    varchar first_name
+    varchar last_name
+  }
+  BANK_ACCOUNT {
+    int id PK
+    int owner_id FK
+    varchar iban "unic, RO + 22 caractere"
+    varchar kind "current, savings, investment"
+    varchar currency "RON"
+    decimal balance "14,2 și mereu >= 0"
+    timestamptz created_at
+  }
+  TRANSACTION {
+    int id PK
+    int from_account_id FK "gol la depunere"
+    int to_account_id FK "gol la retragere"
+    decimal amount "14,2 și mereu > 0"
+    varchar kind "transfer, deposit, withdrawal"
+    varchar description
+    timestamptz created_at
+  }
+  AUDIT_LOG {
+    int id PK
+    timestamptz created_at
+    inet ip
+    int user_id FK "gol dacă nu e logat"
+    varchar method
+    varchar path
+    smallint status_code
+    float latency_ms
+    bool blocked "true dacă rate limit-ul a oprit cererea"
+  }
+```
+
+| Model Django | Regula | Cum o impunem |
+|---|---|---|
+| `accounts.User` | Există înainte de primul `migrate` | `AUTH_USER_MODEL = "accounts.User"` în Pasul 1 |
+| `banking.BankAccount` | Soldul nu e niciodată negativ | `CheckConstraint(balance >= 0)` în bază și validare în `transfer()` |
+| `banking.BankAccount` | Banii nu sunt niciodată `float` | `DecimalField(max_digits=14, decimal_places=2)` |
+| `banking.Transaction` | Suma e pozitivă | `CheckConstraint(amount > 0)` |
+| `banking.Transaction` | Un transfer are ambele conturi, o depunere doar `to_account`, o retragere doar `from_account` | `CheckConstraint` pe `kind` |
+| toate | Un client vede și mută bani doar din conturile lui | Fiecare query filtrează după `owner=request.user`, iar contul altcuiva dă 404 |
+
+Tipul contului (`kind`) contează pentru Monte Carlo: contul curent nu are randament, cel de economii are randament mic și sigur, iar cel de investiții are randament mai mare și riscant.
+
+## Funcțiile pe care le folosesc amândoi
+
+Ele stau în `backend/banking/services.py`, le scrie Claudiu în Pasul 4, iar Dragoș le folosește în testul de stres.
+
+```python
+def transfer(*, user, from_account_id: int, to_iban: str, amount: Decimal, description: str = "") -> Transaction
+def withdraw(*, account_id: int, amount: Decimal) -> Transaction
+```
+
+- Amândouă rulează în `transaction.atomic()` și blochează rândurile cu `select_for_update()`.
+- `transfer()` blochează cele două conturi mereu în ordinea crescătoare a `id`-ului. Dacă Ana îi trimite lui Mihai și Mihai îi trimite Anei în aceeași secundă, ambele cereri cer întâi lacătul pe contul cu `id` mai mic, deci nu se pot aștepta una pe alta la nesfârșit (deadlock).
+- Erorile sunt excepții din `banking/exceptions.py`, pe care view-ul le transformă în răspunsuri HTTP:
+
+| Excepție | Când | Răspuns |
+|---|---|---|
+| `AccountNotFound` | Contul nu există sau nu e al utilizatorului | 404 |
+| `InsufficientFunds` | Soldul e mai mic decât suma | 400 |
+| `SameAccount` | Trimiți în același cont | 400 |
+
+## API
+
+Toate adresele încep cu `/api/`. Swagger e la `/api/docs/`.
+
+Reguli comune:
+
+- Sumele de bani vin și pleacă ca **text** (`"6000.00"`), nu ca număr, ca să nu se piardă bani pe rotunjiri în JavaScript. VaR-ul și scorul sunt estimări, deci vin ca numere.
+- Erorile au forma standard din DRF: `{"detail": "mesaj"}` sau, la formulare, `{"amount": ["mesaj"]}`. Mesajele sunt în română și spun ce să facă utilizatorul.
+- Fără sesiune, orice endpoint în afară de `csrf` și `login` răspunde cu 403. Frontendul îl trimite atunci la login.
+
+Exemplele de mai jos au cifre inventate. Rezultatele reale le notăm după ce rulăm codul.
+
+### Autentificare
+
+Frontendul și API-ul sunt pe adrese diferite, deci frontendul nu poate citi mereu cookie-ul `csrftoken`. După deploy, pe Render, cele două sunt chiar pe domenii diferite. De aceea tokenul CSRF îl luăm din corpul răspunsului, îl ținem în memorie și îl trimitem în header-ul `X-CSRFToken` la fiecare `POST`.
+
+**`GET /api/auth/csrf/`** → 200
+
+```json
+{ "csrfToken": "k3J9…" }
+```
+
+**`POST /api/auth/login/`**
+
+```json
+{ "username": "ana.popescu", "password": "…" }
+```
+
+→ 200 cu același corp ca `GET /api/me/`, plus cookie-ul de sesiune (httpOnly).
+→ 400 `{"detail": "Utilizatorul sau parola nu sunt corecte."}`
+
+**`POST /api/auth/logout/`** → 204
+
+### Clientul și conturile lui
+
+**`GET /api/me/`** → 200. Aici se văd serializerele imbricate: user → conturi → ultimele tranzacții ale fiecărui cont.
+
+```json
+{
+  "id": 1,
+  "username": "ana.popescu",
+  "first_name": "Ana",
+  "last_name": "Popescu",
+  "email": "ana.popescu@example.com",
+  "accounts": [
+    {
+      "id": 3,
+      "iban": "RO49SHBK0000000000000003",
+      "kind": "current",
+      "currency": "RON",
+      "balance": "12450.00",
+      "recent_transactions": [
+        {
+          "id": 120,
+          "kind": "transfer",
+          "direction": "out",
+          "amount": "250.00",
+          "counterparty_iban": "RO12SHBK0000000000000007",
+          "description": "Chirie decembrie",
+          "created_at": "2026-12-10T09:14:00+02:00"
+        }
+      ]
+    }
+  ]
+}
+```
+
+`direction` e calculat în serializer: `"out"` dacă banii au plecat din contul ăsta, `"in"` dacă au intrat. `recent_transactions` are cel mult 10 elemente.
+
+**`GET /api/accounts/{id}/transactions/?page=2`** → 200, toată lista, câte 20 pe pagină.
+
+```json
+{
+  "count": 87,
+  "next": "http://localhost:8000/api/accounts/3/transactions/?page=3",
+  "previous": "http://localhost:8000/api/accounts/3/transactions/?page=1",
+  "results": [ { "id": 101, "kind": "deposit", "direction": "in", "amount": "4800.00", "counterparty_iban": null, "description": "Salariu", "created_at": "2026-11-25T08:00:00+02:00" } ]
+}
+```
+
+→ 404 dacă contul nu e al tău.
+
+### Transfer
+
+**`POST /api/transfers/`**
+
+```json
+{
+  "from_account": 3,
+  "to_iban": "RO12SHBK0000000000000007",
+  "amount": "6000.00",
+  "description": "Avans mașină"
+}
+```
+
+→ 201 cu tranzacția creată, în aceeași formă ca în `recent_transactions`.
+→ 400 `{"amount": ["Suma trebuie să fie mai mare decât 0."]}`
+→ 400 `{"detail": "Fonduri insuficiente. Sold disponibil: 450.00 RON."}`
+→ 404 `{"detail": "Contul nu există."}`
+
+Dacă suma e cel puțin `LARGE_TRANSFER_THRESHOLD`, după commit pleacă un email de alertă pe un thread separat. Răspunsul nu așteaptă emailul.
+
+### Risc (Dragoș)
+
+**`GET /api/risk/var/?simulations=100000&horizon_days=30`** → 200. Simulările se pot cere între 1.000 și 200.000. Valoarea implicită e 100.000.
+
+```json
+{
+  "portfolio_value": 48250.0,
+  "horizon_days": 30,
+  "simulations": 100000,
+  "var_95": 2130.4,
+  "var_99": 3415.9,
+  "cvar_99": 4022.1,
+  "seconds": 0.84,
+  "workers": 8,
+  "loss_histogram": {
+    "bin_edges": [-1500.0, -1000.0, -500.0, 0.0, 500.0, 1000.0],
+    "counts": [120, 3400, 21000, 45000, 24000, 6480]
+  },
+  "benchmark": {
+    "machine": "laptop Claudiu, 8 nuclee",
+    "measured_at": "2026-12-13T22:10:00+02:00",
+    "runs": [
+      { "workers": 1, "seconds": 4.1, "speedup": 1.0, "efficiency": 1.0 },
+      { "workers": 2, "seconds": 2.2, "speedup": 1.86, "efficiency": 0.93 },
+      { "workers": 4, "seconds": 1.2, "speedup": 3.42, "efficiency": 0.85 },
+      { "workers": 8, "seconds": 0.84, "speedup": 4.88, "efficiency": 0.61 }
+    ]
+  }
+}
+```
+
+`var_99` înseamnă: în 99% din cele 100.000 de scenarii, clientul pierde în 30 de zile cel mult atâția lei. `cvar_99` e pierderea medie din restul de 1%, cele mai proaste scenarii. `benchmark` vine din fișierul salvat de comanda `benchmark_var`, nu se măsoară la fiecare cerere.
+
+Ipotezele de randament pe tip de cont stau într-un singur loc, în `risk/portfolio.py`, și le spunem în prezentare ca ipoteze:
+
+| `kind` | Randament anual | Volatilitate anuală |
+|---|---|---|
+| `current` | 0% | 0% |
+| `savings` | 3% | 1% |
+| `investment` | 7% | 18% |
+
+### Scor de credit (Dragoș)
+
+**`GET /api/credit-score/`** → 200
+
+```json
+{
+  "score": 72,
+  "eligible": true,
+  "model": "logistic_regression",
+  "reasons": [
+    { "feature": "expense_ratio", "label": "Cheltuieli raportate la venit", "value": 0.62, "effect": "negative" },
+    { "feature": "avg_monthly_income", "label": "Venit lunar mediu", "value": 4800.0, "effect": "positive" },
+    { "feature": "low_balance_days", "label": "Zile cu sold sub 100 RON", "value": 2, "effect": "negative" }
+  ]
+}
+```
+
+Clientul e eligibil de la scorul 60 în sus. Scorul e probabilitatea dată de model, înmulțită cu 100 și rotunjită.
+
+Trăsăturile se calculează din ultimele 90 de zile, pe toate conturile clientului:
+
+| Trăsătură | Ce înseamnă |
+|---|---|
+| `avg_monthly_income` | Banii intrați (depuneri și transferuri primite), împărțiți la 3 luni |
+| `expense_ratio` | Banii ieșiți împărțiți la banii intrați |
+| `balance_volatility` | Abaterea standard a soldului total zilnic, împărțită la media lui |
+| `low_balance_days` | Câte zile soldul total a fost sub 100 RON |
+| `account_age_days` | Vechimea celui mai vechi cont |
+
+Datele de antrenare sunt sintetice: comanda `train_scoring` generează clienți cu aceste trăsături și o etichetă „a rambursat / n-a rambursat” după o regulă cu zgomot. O spunem deschis în prezentare.
+
+### Audit (extra, doar pentru staff)
+
+**`GET /api/audit/?limit=50`** → 200, ultimele cereri, cele mai noi primele. Maximum 200.
+
+```json
+[
+  { "created_at": "2026-12-13T22:15:03+02:00", "ip": "127.0.0.1", "username": "ana.popescu", "method": "POST", "path": "/api/transfers/", "status_code": 201, "latency_ms": 38.2, "blocked": false }
+]
+```
+
+### Rate limiting
+
+`RateLimitMiddleware` numără cererile fiecărui IP către `/api/` într-o fereastră care alunecă: dacă ultimele 60 de secunde au mai mult de `RATE_LIMIT_REQUESTS` cereri, răspunde:
+
+→ 429, cu header-ul `Retry-After: 12`
+
+```json
+{ "detail": "Prea multe cereri. Încearcă din nou peste 12 secunde." }
+```
+
+Fiecare răspuns are header-ul `X-Response-Time` cu latența în milisecunde.
+
+## Transferul, pas cu pas
+
+Ce se întâmplă când un client trimite bani:
+
+```mermaid
+sequenceDiagram
+  actor A as Ana
+  participant F as Frontend
+  participant M as Middleware
+  participant V as TransferView
+  participant S as transfer()
+  participant D as PostgreSQL
+  A->>F: completează 6.000 RON și apasă „Trimite banii”
+  F->>M: POST /api/transfers/ cu X-CSRFToken
+  M->>M: verifică limita pentru IP, pornește cronometrul
+  M->>V: cererea trece
+  V->>S: transfer(user=Ana, ...)
+  S->>D: BEGIN; SELECT ... FOR UPDATE pe cele 2 conturi, în ordinea id-ului
+  D-->>S: rândurile, blocate pentru alte tranzacții
+  S->>D: scade din sursă, adaugă la destinație, INSERT în transaction
+  S->>D: COMMIT, lacătele se eliberează
+  S-->>V: tranzacția
+  V-->>M: 201
+  M->>D: INSERT în audit_log cu latența
+  M-->>F: 201 + X-Response-Time
+  F-->>A: „Transfer trimis” și tranzacția în istoric
+  Note over S: după COMMIT, emailul de alertă pleacă pe un thread separat
+```
+
+## Testul de race condition
+
+Comanda `python manage.py race_db --mode unsafe` sau `--mode safe` (Dragoș, Pasul 6):
+
+1. Pune soldul contului de test la 5.000 RON.
+2. Pornește 50 de thread-uri, care așteaptă toate la un `threading.Barrier`, ca să pornească în același moment.
+3. Fiecare retrage 100 RON. Corect ar fi să rămână 0 RON.
+4. `unsafe`: fiecare thread citește soldul, scade 100 în Python și salvează. Două thread-uri pot citi același sold, iar una dintre retrageri se pierde.
+5. `safe`: fiecare thread apelează `withdraw()`, care blochează rândul cu `select_for_update()`. Al doilea thread așteaptă până termină primul.
+6. La final afișează soldul așteptat, soldul din bază și câte retrageri s-au pierdut.
+
+## Monte Carlo în paralel
+
+```mermaid
+flowchart LR
+  req["100.000 simulări"] --> split["împărțite în bucăți<br/>câte una pe proces"]
+  split --> p1["proces 1<br/>simulate_chunk"]
+  split --> p2["proces 2<br/>simulate_chunk"]
+  split --> pn["proces N<br/>simulate_chunk"]
+  p1 --> join["toate pierderile la un loc"]
+  p2 --> join
+  pn --> join
+  join --> var["VaR 95%, VaR 99%, CVaR"]
+```
+
+E același principiu ca la calculul lui π din curs: fiecare proces primește o parte din simulări și o sămânță proprie de numere aleatoare (din `SeedSequence.spawn`), lucrează singur, iar la final adunăm rezultatele. Cu aceeași sămânță de pornire, rezultatul e același oricâte procese am folosi.
+
+## Configurare (`.env`)
+
+| Variabilă | Exemplu local | Pentru ce |
+|---|---|---|
+| `SECRET_KEY` | un șir lung, generat | Semnează sesiunile. Fără valoare implicită |
+| `DEBUG` | `True` | `False` pe Render |
+| `DATABASE_URL` | `postgres://shieldbank:shieldbank@localhost:5432/shieldbank` | Conexiunea la Postgres |
+| `ALLOWED_HOSTS` | `localhost,127.0.0.1` | |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5500` | Singura adresă de unde browserul poate chema API-ul |
+| `CSRF_TRUSTED_ORIGINS` | `http://localhost:5500` | |
+| `LARGE_TRANSFER_THRESHOLD` | `5000` | De la ce sumă (RON) pleacă alerta pe email |
+| `EMAIL_URL` | `consolemail://` | `smtp+tls://…` pentru Mailtrap |
+| `DEFAULT_FROM_EMAIL` | `alerte@shieldbank.local` | |
+| `RATE_LIMIT_REQUESTS` | `60` | Câte cereri are voie un IP |
+| `RATE_LIMIT_WINDOW_SECONDS` | `60` | În ce interval |
+
+Porturi locale: API pe `8000`, frontend pe `5500`, Postgres pe `5432`.
