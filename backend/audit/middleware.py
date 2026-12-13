@@ -1,13 +1,15 @@
 from collections import defaultdict, deque
 from ipaddress import ip_address, ip_network
 from math import ceil
-from threading import Lock
+from threading import BoundedSemaphore, Lock
 from time import monotonic, perf_counter
 
 from django.conf import settings
 from django.http import JsonResponse
 
 from .models import AuditLog
+
+EXPENSIVE_PATHS = {'/api/risk/var/'}
 
 
 def client_ip(request):
@@ -62,11 +64,17 @@ class RateLimitMiddleware:
         self.hits = defaultdict(deque)
         self.lock = Lock()
         self.last_cleanup = monotonic()
+        self.expensive_slots = BoundedSemaphore(settings.EXPENSIVE_CONCURRENCY)
 
     def __call__(self, request):
         key = rate_limit_key(client_ip(request))
+        expensive = request.path in EXPENSIVE_PATHS
         if is_login(request):
             retry_after = self.register_hit(('login', key), settings.LOGIN_RATE_LIMIT_REQUESTS)
+        elif expensive:
+            retry_after = self.register_hit(
+                ('expensive', key), settings.EXPENSIVE_RATE_LIMIT_REQUESTS
+            )
         else:
             retry_after = self.register_hit(('all', key), settings.RATE_LIMIT_REQUESTS)
 
@@ -76,7 +84,19 @@ class RateLimitMiddleware:
                 status=429,
                 headers={'Retry-After': str(retry_after)},
             )
-        return self.get_response(request)
+        if not expensive:
+            return self.get_response(request)
+
+        if not self.expensive_slots.acquire(blocking=False):
+            return JsonResponse(
+                {'detail': 'Rulează deja alte simulări. Încearcă din nou peste 5 secunde.'},
+                status=503,
+                headers={'Retry-After': '5'},
+            )
+        try:
+            return self.get_response(request)
+        finally:
+            self.expensive_slots.release()
 
     def register_hit(self, key, limit):
         window = settings.RATE_LIMIT_WINDOW_SECONDS

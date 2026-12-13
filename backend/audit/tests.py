@@ -1,4 +1,6 @@
 import pytest
+from django.http import HttpResponse
+from django.test import RequestFactory
 from rest_framework.test import APIClient
 
 from accounts.models import User
@@ -169,3 +171,33 @@ def test_limitatorul_uita_ip_urile_care_nu_mai_trimit_cereri(limits, clock):
     limiter.register_hit(('all', '10.0.1.1'), limit=3)
 
     assert list(limiter.hits) == [('all', '10.0.1.1')]
+
+
+@pytest.mark.django_db
+def test_simularea_de_risc_are_limita_ei_mai_mica(client, limits, clock):
+    limits.EXPENSIVE_RATE_LIMIT_REQUESTS = 2
+
+    attempts = [client.get('/api/risk/var/').status_code for _ in range(3)]
+    other_route = client.get('/api/me/')
+
+    assert attempts == [401, 401, 429]
+    assert other_route.status_code == 401
+
+
+def test_cand_toate_locurile_de_simulare_sunt_ocupate_raspunsul_e_503(settings):
+    settings.EXPENSIVE_CONCURRENCY = 1
+    request = RequestFactory().get('/api/risk/var/')
+    while_running = []
+
+    def simulation(request):
+        while_running.append(limiter(RequestFactory().get('/api/risk/var/')))
+        return HttpResponse(status=200)
+
+    limiter = RateLimitMiddleware(get_response=simulation)
+    first = limiter(request)
+    after = limiter(RequestFactory().get('/api/risk/var/'))
+
+    assert first.status_code == 200
+    assert while_running[0].status_code == 503
+    assert while_running[0]['Retry-After'] == '5'
+    assert after.status_code == 200
