@@ -98,7 +98,7 @@ Gata când: `python manage.py seed` golește și reumple baza.
 **Pasul 3. API-ul relațional.** (gata) Serializere imbricate User → conturi → tranzacții, `GET /api/me/`, login, refresh și logout cu JWT, paginare pe tranzacții, Swagger.
 Gata când: Ana își vede doar conturile ei, iar testul pentru contul altcuiva primește 404.
 
-**Pasul 4. Transferul atomic.** `banking/services.py` cu `transfer()` și `withdraw()`: `transaction.atomic` + `select_for_update`, conturile blocate în ordinea id-ului ca să nu apară deadlock, validări. Endpoint `POST /api/transfers/`.
+**Pasul 4. Transferul atomic.** (gata) `banking/services.py` cu `transfer()` și `withdraw()`: `transaction.atomic` + `select_for_update`, conturile blocate în ordinea id-ului ca să nu apară deadlock, validări. Endpoint `POST /api/transfers/`.
 Gata când: testele trec pentru fonduri insuficiente (400) și sumă negativă (400), iar suma soldurilor rămâne constantă.
 
 ➜ **Sincronizare 2:** îi dai lui Dragoș `withdraw()` pentru testul de stres pe bază de date.
@@ -156,7 +156,7 @@ Gata când: arată limita din `.env` respectată exact și se poate rula și pe 
 
 ## Reguli de lucru
 
-- `main` rulează mereu. Lucrați pe ramuri scurte (`claudiu/transfers`, `dragos/montecarlo`) și faceți merge când trec testele.
+- `main` rulează mereu. Fiecare are o singură ramură, `Claudiu` și `Dragos`, din care face merge în `main` când trec testele. După merge, ramura se aduce la zi cu `git pull origin main` și se lucrează mai departe pe ea.
 - Testele pentru un pas se scriu odată cu pasul. Un pas nu e gata până nu trece în CI.
 - Înainte de merge, cine a scris pasul îi explică celuilalt în două minute ce face codul. Dacă nu poate explica o parte scrisă cu AI, o rescrie până o înțelege.
 - Claudiu deține `settings.py` și `urls.py` din proiect. Dragoș îi cere lui Claudiu să adauge o setare sau o rută.
