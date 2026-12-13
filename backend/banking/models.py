@@ -49,6 +49,7 @@ class Transaction(models.Model):
         (WITHDRAWAL, 'Retragere'),
     ]
 
+    # PROTECT: un cont cu tranzactii nu poate fi sters, istoricul ramane
     from_account = models.ForeignKey(
         BankAccount,
         on_delete=models.PROTECT,
@@ -72,6 +73,7 @@ class Transaction(models.Model):
         ordering = ['-created_at']
         constraints = [
             models.CheckConstraint(condition=Q(amount__gt=0), name='amount_positive'),
+            # transferul are ambele conturi, depunerea doar destinatia, retragerea doar sursa
             models.CheckConstraint(
                 condition=(
                     Q(kind='transfer', from_account__isnull=False, to_account__isnull=False)

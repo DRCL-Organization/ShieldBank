@@ -98,15 +98,15 @@ Gata când: `python manage.py seed` golește și reumple baza.
 **Pasul 3. API-ul relațional.** (gata) Serializere imbricate User → conturi → tranzacții, `GET /api/me/`, login, refresh și logout cu JWT, paginare pe tranzacții, Swagger.
 Gata când: Ana își vede doar conturile ei, iar testul pentru contul altcuiva primește 404.
 
-**Pasul 4. Transferul atomic.** `banking/services.py` cu `transfer()` și `withdraw()`: `transaction.atomic` + `select_for_update`, conturile blocate în ordinea id-ului ca să nu apară deadlock, validări. Endpoint `POST /api/transfers/`.
+**Pasul 4. Transferul atomic.** (gata) `banking/services.py` cu `transfer()` și `withdraw()`: `transaction.atomic` + `select_for_update`, conturile blocate în ordinea id-ului ca să nu apară deadlock, validări. Endpoint `POST /api/transfers/`.
 Gata când: testele trec pentru fonduri insuficiente (400) și sumă negativă (400), iar suma soldurilor rămâne constantă.
 
 ➜ **Sincronizare 2:** îi dai lui Dragoș `withdraw()` pentru testul de stres pe bază de date.
 
-**Pasul 5. Alerta pe email.** Peste pragul `LARGE_TRANSFER_THRESHOLD` din `.env` se trimite un email, cu `transaction.on_commit`, pe un `threading.Thread`, ca transferul să nu aștepte după email.
+**Pasul 5. Alerta pe email.** (gata) Peste pragul `LARGE_TRANSFER_THRESHOLD` din `.env` se trimite un email, cu `transaction.on_commit`, pe un `threading.Thread`, ca transferul să nu aștepte după email.
 Gata când: transferul de 6.000 RON afișează emailul în consolă.
 
-**Pasul 6. Middleware.** `AuditMiddleware` (ip, user, metodă, cale, status, latență, header `X-Response-Time`) și `RateLimitMiddleware` (fereastră glisantă per IP, răspuns 429 cu `Retry-After`, limita din `.env`).
+**Pasul 6. Middleware.** (gata) `AuditMiddleware` (ip, user, metodă, cale, status, latență, header `X-Response-Time`) și `RateLimitMiddleware` (fereastră glisantă per IP, răspuns 429 cu `Retry-After`, limita din `.env`), cu limită separată și mai mică pentru login.
 Gata când: testul arată că cererea peste limită primește 429 și că fiecare cerere apare în `AuditLog`.
 
 **Pasul 7. CORS și frontendul de bază.** `django-cors-headers` doar pentru originea frontendului. În `frontend/`: `api.js` (cereri cu `Authorization: Bearer`, refresh când expiră tokenul, tratarea erorilor), meniul comun, paginile de login, conturi și transfer, cu stări de încărcare, gol și eroare.
@@ -114,7 +114,7 @@ Gata când: din browser te poți loga, îți vezi conturile și faci un transfer
 
 ➜ **Sincronizare 3:** Dragoș folosește `api.js` și meniul pentru paginile lui.
 
-**Pasul 8. Securizare și deploy.** `DEBUG=False`, `SECRET_KEY` doar din mediu, fără valoare implicită, `ALLOWED_HOSTS`, HTTPS, CORS doar pentru adresa frontendului de pe Render, IP-ul real luat corect din spatele proxy-ului pentru rate limiting, parole noi pentru utilizatorii din seed și pentru admin. Apoi deploy pe Render, `migrate` și `seed` pe baza de acolo.
+**Pasul 8. Securizare și deploy.** `DEBUG=False`, `SECRET_KEY` doar din mediu, fără valoare implicită, `ALLOWED_HOSTS`, HTTPS, CORS doar pentru adresa frontendului de pe Render, IP-ul real luat corect din spatele proxy-ului pentru rate limiting (se schimbă doar `client_ip()` din `audit/middleware.py`), gunicorn cu un singur proces și mai multe fire, pentru că limitatorul ține cererile în memoria procesului, parole noi pentru utilizatorii din seed și pentru admin. Apoi deploy pe Render, `migrate` și `seed` pe baza de acolo.
 Gata când: `python manage.py check --deploy` nu mai dă avertismente și aplicația merge de la adresa publică.
 
 **Pasul 9. README.** Ce face aplicația, cum rulezi local, cum faci seed, adresa publică, ce e simulat.
@@ -156,7 +156,7 @@ Gata când: arată limita din `.env` respectată exact și se poate rula și pe 
 
 ## Reguli de lucru
 
-- `main` rulează mereu. Lucrați pe ramuri scurte (`claudiu/transfers`, `dragos/montecarlo`) și faceți merge când trec testele.
+- `main` rulează mereu. Fiecare are o singură ramură, `Claudiu` și `Dragos`, din care face merge în `main` când trec testele. După merge, ramura se aduce la zi cu `git pull origin main` și se lucrează mai departe pe ea.
 - Testele pentru un pas se scriu odată cu pasul. Un pas nu e gata până nu trece în CI.
 - Înainte de merge, cine a scris pasul îi explică celuilalt în două minute ce face codul. Dacă nu poate explica o parte scrisă cu AI, o rescrie până o înțelege.
 - Claudiu deține `settings.py` și `urls.py` din proiect. Dragoș îi cere lui Claudiu să adauge o setare sau o rută.

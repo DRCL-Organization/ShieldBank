@@ -1,11 +1,17 @@
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
-from rest_framework.generics import ListAPIView, RetrieveAPIView
+from drf_spectacular.utils import extend_schema
+from rest_framework import status
+from rest_framework.exceptions import NotFound
+from rest_framework.generics import GenericAPIView, ListAPIView, RetrieveAPIView
+from rest_framework.response import Response
 
 from accounts.models import User
 
+from . import services
+from .exceptions import AccountNotFound, CurrencyMismatch, InsufficientFunds, SameAccount
 from .models import BankAccount
-from .serializers import TransactionSerializer, UserSerializer
+from .serializers import TransactionSerializer, TransferSerializer, UserSerializer
 
 
 class MeView(RetrieveAPIView):
@@ -32,3 +38,28 @@ class AccountTransactionsView(ListAPIView):
         context = super().get_serializer_context()
         context['account'] = self.account
         return context
+
+
+class TransferView(GenericAPIView):
+    serializer_class = TransferSerializer
+
+    @extend_schema(responses={201: TransactionSerializer})
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            created = services.transfer(
+                user=request.user,
+                from_account_id=serializer.validated_data['from_account'],
+                to_iban=serializer.validated_data['to_iban'],
+                amount=serializer.validated_data['amount'],
+                description=serializer.validated_data['description'],
+            )
+        except AccountNotFound as error:
+            raise NotFound(str(error)) from error
+        except (InsufficientFunds, SameAccount, CurrencyMismatch) as error:
+            return Response({'detail': str(error)}, status=status.HTTP_400_BAD_REQUEST)
+
+        body = TransactionSerializer(created, context={'account': created.from_account}).data
+        return Response(body, status=status.HTTP_201_CREATED)
