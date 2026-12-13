@@ -92,10 +92,10 @@ Gata când: dintr-o clonă curată, `docker compose up` și `migrate` merg, iar 
 
 ➜ **Sincronizare 1:** Dragoș face pull și lucrează în aplicațiile lui.
 
-**Pasul 2. Modelele și datele inițiale.** `BankAccount` și `Transaction` cu constrângeri, pagini în admin, comanda `seed` cu 5 clienți credibili (nume românești, IBAN `RO…`, RON, câteva luni de tranzacții).
+**Pasul 2. Modelele și datele inițiale.** (gata) `BankAccount` și `Transaction` cu constrângeri, pagini în admin, comanda `seed` cu 5 clienți credibili (nume românești, IBAN `RO…`, RON, câteva luni de tranzacții).
 Gata când: `python manage.py seed` golește și reumple baza.
 
-**Pasul 3. API-ul relațional.** Serializere imbricate User → conturi → tranzacții, `GET /api/me/`, login, refresh și logout cu JWT, paginare pe tranzacții, Swagger.
+**Pasul 3. API-ul relațional.** (gata) Serializere imbricate User → conturi → tranzacții, `GET /api/me/`, login, refresh și logout cu JWT, paginare pe tranzacții, Swagger.
 Gata când: Ana își vede doar conturile ei, iar testul pentru contul altcuiva primește 404.
 
 **Pasul 4. Transferul atomic.** `banking/services.py` cu `transfer()` și `withdraw()`: `transaction.atomic` + `select_for_update`, conturile blocate în ordinea id-ului ca să nu apară deadlock, validări. Endpoint `POST /api/transfers/`.

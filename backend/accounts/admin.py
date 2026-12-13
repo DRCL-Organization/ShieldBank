@@ -4,7 +4,6 @@ from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from .models import User
 
 
-# UserAdmin-ul din Django se asteapta la un camp username, noi avem doar email
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
     list_display = ['email', 'first_name', 'last_name', 'is_staff']

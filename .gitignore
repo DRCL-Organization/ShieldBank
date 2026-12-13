@@ -221,3 +221,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ShieldBank
+.env.*
+!.env.example
+.claude/settings.local.json
+.vscode/
+.idea/
+node_modules/
+.DS_Store
+Thumbs.db
+*:Zone.Identifier

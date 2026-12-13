@@ -8,7 +8,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 env = environ.Env()
 environ.Env.read_env(BASE_DIR / '.env')
 
-# fara valoare implicita: daca lipseste din .env, serverul nu porneste deloc
 SECRET_KEY = env('SECRET_KEY')
 DEBUG = env.bool('DEBUG', default=False)
 ALLOWED_HOSTS = env.list('ALLOWED_HOSTS')
@@ -59,8 +58,6 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'shieldbank.wsgi.application'
 
-# Postgres si nu SQLite: pe SQLite select_for_update nu blocheaza nimic,
-# iar testul de race condition n-ar demonstra nimic
 DATABASES = {'default': env.db('DATABASE_URL')}
 
 AUTH_USER_MODEL = 'accounts.User'
