@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from accounts.models import User
@@ -54,3 +56,20 @@ class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ['id', 'first_name', 'last_name', 'email', 'accounts']
+
+
+class TransferSerializer(serializers.Serializer):
+    from_account = serializers.IntegerField()
+    to_iban = serializers.CharField(max_length=34)
+    amount = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        min_value=Decimal('0.01'),
+        error_messages={'min_value': 'Suma trebuie să fie mai mare decât 0.'},
+    )
+    description = serializers.CharField(
+        max_length=255, required=False, allow_blank=True, default=''
+    )
+
+    def validate_to_iban(self, value):
+        return value.replace(' ', '').upper()
