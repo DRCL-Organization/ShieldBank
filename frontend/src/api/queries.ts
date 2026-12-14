@@ -1,7 +1,15 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { apiRequest } from './client'
-import type { CreditScore, Me, Page, RiskResult, Transaction, TransferRequest } from './types'
+import type {
+  AuditEntry,
+  CreditScore,
+  Me,
+  Page,
+  RiskResult,
+  Transaction,
+  TransferRequest,
+} from './types'
 
 export function useMe() {
   return useQuery({
@@ -47,5 +55,13 @@ export function useCreditScore() {
   return useQuery({
     queryKey: ['credit-score'],
     queryFn: () => apiRequest<CreditScore>('/api/credit-score/'),
+  })
+}
+
+export function useAuditLog(limit: number, onlyBlocked: boolean) {
+  return useQuery({
+    queryKey: ['audit', limit, onlyBlocked],
+    queryFn: () =>
+      apiRequest<AuditEntry[]>(`/api/audit/?limit=${limit}${onlyBlocked ? '&blocked=true' : ''}`),
   })
 }
