@@ -10,8 +10,8 @@ Aici sunt deciziile de aspect pentru tot frontendul: login, conturi, transfer, r
 | Stil | Tailwind CSS, cu culorile, mărimile și colțurile din fișierul ăsta puse ca variabile în tema lui | Componentele pot folosi doar valorile de aici |
 | Rute | React Router: `/login`, `/conturi`, `/conturi/:id/istoric`, `/transfer`, `/risc`, `/scor`, `/audit` | Refresh-ul și butonul înapoi merg pe orice pagină |
 | Date de la API | TanStack Query | Încărcarea, eroarea și reîncărcarea după un transfer vin gata făcute |
-| Panoul de detalii | Radix Dialog | Focusul rămâne în panou, iar Escape îl închide |
-| Histograma | Recharts | Linii verticale la VaR cu eticheta lângă ele și culori pe fiecare bară |
+| Panoul de detalii | Elementul `<dialog>` din browser, deschis cu `showModal()` | Focusul rămâne în panou, Escape îl închide, iar restul paginii nu mai poate fi atins. Fără bibliotecă în plus |
+| Histograma | SVG desenat de noi, în `LossHistogram.tsx` | Sunt doar 24 de bare și două linii. Desenate direct, arată exact ca în fișierul ăsta și nu au nevoie de stiluri inline, pe care CSP-ul le blochează |
 | Fonturi | Pachetele `@fontsource` pentru IBM Plex Sans și Mono | Fonturile intră în build și merg și fără internet |
 | Animații | Tranziții CSS | Sunt doar trei mișcări, nu e nevoie de o bibliotecă |
 
@@ -60,7 +60,7 @@ Paleta 04, Monocrom & Argintiu. Nicio altă culoare în afară de cele de aici.
 
 ## Text
 
-- **Font:** IBM Plex Sans pentru tot, IBM Plex Mono doar pentru IBAN și numărul tranzacției. Plex are ș și ț cu virgulă dedesubt și cifre de lățime egală pentru coloanele de sume. Varianta Mono deosebește clar `0` de `O` și `1` de `I`, iar într-un IBAN contează. Fonturile nu se încarcă de pe Google Fonts. (Când instalăm pachetele, verificăm că `tnum` și diacriticele românești chiar sunt în ele.)
+- **Font:** IBM Plex Sans pentru tot, IBM Plex Mono doar pentru IBAN și numărul tranzacției. Plex are ș și ț cu virgulă dedesubt și cifre de lățime egală pentru coloanele de sume. Varianta Mono deosebește clar `0` de `O` și `1` de `I`, iar într-un IBAN contează. Fonturile nu se încarcă de pe Google Fonts. Am verificat fișierele: cifrele din Plex Sans au toate aceeași lățime chiar fără `tnum`, iar ș și ț sunt în setul `latin-ext`. Încărcăm doar seturile `latin` și `latin-ext`.
 - **Cifre:** `font-variant-numeric: tabular-nums` pe orice sumă, ca virgulele să cadă una sub alta.
 - **Mărimi:** 14 / 16 / 20 / 28 / 48 px.
   - 14: etichete, antetele de tabel, date, text secundar
@@ -95,7 +95,7 @@ Paleta 04, Monocrom & Argintiu. Nicio altă culoare în afară de cele de aici.
 
 ### Meniul
 
-- **Desktop:** bară sus, pe alb, cu o linie dedesubt. În stânga, numele „ShieldBank” scris cu 600. Urmează legăturile Conturi, Transfer, Risc, Scor de credit, iar la staff și Audit. În dreapta, numele clientului și „Ieșire”. Pagina curentă are textul în `--primary` și o linie de 2 px dedesubt. Celelalte sunt în `--muted`.
+- **Desktop:** bară sus, pe alb, cu o linie dedesubt. În stânga, numele „ShieldBank” scris cu 600. Urmează legăturile Conturi, Transfer, Risc și Scor de credit. În dreapta, numele clientului și „Ieșire”. Pagina curentă are textul în `--primary` și o linie de 2 px dedesubt. Celelalte sunt în `--muted`.
 - **Telefon:** bară jos, fixă, cu patru cuvinte și fără iconițe: Conturi, Transfer, Risc, Scor. Pagina curentă are o linie de 2 px deasupra. Numele și „Ieșire” urcă într-o bară subțire, sus.
 - **De ce:** avem patru locuri, iar patru încap ca text atât pe desktop, cât și pe telefon. Un meniu lateral ar fi prea mult pentru patru legături.
 
@@ -138,7 +138,7 @@ Paleta 04, Monocrom & Argintiu. Nicio altă culoare în afară de cele de aici.
 
 ### Istoricul contului
 
-Același tabel ca la activitate, câte 20 pe pagină, cu „Pagina anterioară” și „Pagina următoare” jos. Pagina curentă e în adresă (`?page=3`), ca să meargă refresh-ul și butonul înapoi. Fără căutare și fără filtre, pentru că API-ul nu le are.
+Același tabel ca la activitate, câte 20 pe pagină, cu „Pagina anterioară” și „Pagina următoare” jos. Pagina curentă e în adresă (`?pagina=3`), ca să meargă refresh-ul și butonul înapoi. Fără căutare și fără filtre, pentru că API-ul nu le are.
 
 ### Transfer
 
@@ -147,9 +147,9 @@ Același tabel ca la activitate, câte 20 pe pagină, cu „Pagina anterioară�
 │ Din contul                            │  │ Din     Cont curent •• 0003      │
 │ [ Cont curent •• 0003 · 12.450,00 ▾ ] │  │ Către   RO12 SHBK 0000 … 0007    │
 │ IBAN destinatar                       │  │ Suma    6.000,00 RON             │
-│ [ RO12 SHBK 0000 0000 0000 0007     ] │  │ Sold după transfer  6.450,00 RON │
-│ Suma                                  │  │                                  │
-│ [ 6.000,00                     RON  ] │  │ (atenționare dacă e peste prag)  │
+│ [ RO12 SHBK 0000 0000 0000 0007     ] │  │ Sold disponibil    12.450,00 RON │
+│ Suma                                  │  │ Descriere  Avans mașină          │
+│ [ 6.000,00                     RON  ] │  │                                  │
 │ Descriere                             │  └──────────────────────────────────┘
 │ [ Avans mașină                      ] │
 │ [          Trimite banii            ] │
@@ -157,12 +157,13 @@ Același tabel ca la activitate, câte 20 pe pagină, cu „Pagina anterioară�
 ```
 
 - Eticheta stă deasupra câmpului, nu în interiorul lui. Câmpurile au marginea în `--muted`.
-- IBAN-ul se grupează câte 4 caractere pe măsură ce scrii, în Plex Mono. Suma are „RON” în dreapta, în câmp, și `inputmode="decimal"` pe telefon.
+- IBAN-ul e scris în Plex Mono și se grupează câte 4 caractere când ieși din câmp. Sub el, butoane pentru celelalte conturi ale clientului, care completează IBAN-ul. Suma are „RON” în dreapta, în câmp, și `inputmode="decimal"` pe telefon.
 - Rezumatul din dreapta se actualizează pe măsură ce completezi formularul. Pe telefon coboară sub formular.
 - „Trimite banii” cere confirmarea pe loc: butonul devine „Confirmă transferul de 6.000,00 RON”, cu „Anulează” lângă. Fără fereastră modală.
 - Cât se trimite: „Se trimite…”, butonul dezactivat.
 - Reușit: în locul formularului apare „Transfer trimis”, cu suma, destinatarul și noul sold, plus „Fă alt transfer” și „Vezi în istoric”.
-- Erorile apar sub câmpul lor, în `--bad`. Fondurile insuficiente apar sub sumă, cu soldul disponibil.
+- Formularul nu verifică nimic în browser. Trimite ce a scris clientul, iar serverul decide. Erorile pe câmp (`{"amount": [...]}`) apar sub câmpul lor, în `--bad`. Erorile generale (`{"detail": ...}`, de exemplu fonduri insuficiente sau cont inexistent) apar deasupra butonului.
+- Suma se poate scrie și românește: „6.000,50” pleacă spre API ca `6000.50`. Doar convertim formatul, fără să verificăm valoarea.
 
 ### Login
 
@@ -175,9 +176,8 @@ Același tabel ca la activitate, câte 20 pe pagină, cu „Pagina anterioară�
 
 - Sus: „Câte simulări” cu trei opțiuni alăturate (10.000, 100.000, 200.000; implicit 100.000) și butonul „Rulează simularea”. Cât rulează: „Se simulează 100.000 de scenarii…”, iar butonul e dezactivat.
 - Rezultatul e un rând de trei coloane despărțite de linii, ca la conturi: VaR 95%, VaR 99%, CVaR 99%. Cifra are 28 px, iar sub ea o propoziție la 14 px: „În 99 din 100 de scenarii pierzi cel mult 3.415 lei în 30 de zile.”
-- Histograma pierderilor: bare în `--primary-hover`, iar barele dincolo de VaR 99% în `--bad`. Două linii verticale subțiri la VaR 95% și VaR 99%, cu eticheta scrisă direct lângă ele. Grilă în `--line`, axe cu text de 14 px în `--muted`. Fără legendă, fără umbre, fără gradient. Când treci cu mouse-ul peste o bară, apare intervalul și câte scenarii au căzut în el: „Pierdere între 500 și 1.000 RON: 24.000 de scenarii”.
-- Tabelul de speedup: Procese, Timp (s), Speedup, Eficiență, cu cifrele aliniate la dreapta. Sub tabel: „Măsurat pe laptop Claudiu, 8 nuclee, pe 13 decembrie 2026.”
-- Ipotezele de randament, la final, cu 14 px.
+- Histograma pierderilor: bare în `--primary-hover`, iar barele dincolo de VaR 99% în `--bad`. Două linii verticale subțiri la VaR 95% și VaR 99%, cu eticheta scrisă direct lângă ele. Grilă în `--line`, axe cu text de 14 px în `--muted`. Fără legendă, fără umbre, fără gradient. Când treci cu mouse-ul peste o bară sau o atingi, bara devine `--muted`, iar rândul de deasupra graficului spune intervalul și câte scenarii au căzut în el: „Pierdere între 500 și 1.000 RON: 24.000 de scenarii”.
+- Tabelul de speedup: Procese, Timp (s), Speedup, Eficiență, cu cifrele aliniate la dreapta.
 
 ### Scor de credit
 
@@ -187,7 +187,9 @@ Același tabel ca la activitate, câte 20 pe pagină, cu „Pagina anterioară�
 - Cele 3 motive, ca listă: eticheta în română, valoarea formatată (`4.800,00 RON`, `62%`, `2 zile`) și efectul scris: „crește scorul” sau „scade scorul”.
 - Modelul folosit, cu 14 px, în `--muted`: „Calculat cu regresia logistică”.
 
-### Audit (extra, doar staff)
+### Audit (extra, doar staff, încă nefăcut)
+
+Nu există încă în aplicație: API-ul nu are `GET /api/audit/`, iar `/api/me/` nu spune dacă utilizatorul e staff. Când apar amândouă, pagina arată așa:
 
 Tabel dens, cu rânduri de 40 px: oră, IP, email, metodă, cale, status, latență în ms. Cererile blocate au statusul `429` scris în `--warning`. Cele mai noi sunt primele.
 
@@ -214,11 +216,7 @@ Tabel dens, cu rânduri de 40 px: oră, IP, email, metodă, cale, status, laten�
 
 ## Mișcare
 
-Se mișcă doar trei lucruri, fiecare în 200 ms:
-
-- panoul de detalii, care intră din dreapta (sau foaia de jos pe telefon);
-- butonul care trece în starea de confirmare;
-- linia de sub contul selectat.
+Se mișcă doar panoul de detalii, care intră din dreapta pe desktop și de jos pe telefon, în 200 ms. Culorile la hover se schimbă tot în 200 ms. Restul apare direct.
 
 Cu `prefers-reduced-motion`, totul apare direct, fără animație.
 

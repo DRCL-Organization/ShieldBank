@@ -158,7 +158,7 @@ Folosim JWT cu `djangorestframework-simplejwt`, ca în Cursul 5. La login, clien
 - `access`, valabil 15 minute, pe care frontendul îl trimite la fiecare cerere în header-ul `Authorization: Bearer <access>`;
 - `refresh`, valabil o zi, cu care cere un `access` nou când cel vechi expiră.
 
-Tokenurile sunt semnate cu `SECRET_KEY`. Pentru că tokenul merge în header și nu într-un cookie, nu avem nevoie de CSRF între frontend și API. Frontendul ține tokenurile în `sessionStorage`, care se golește când se închide tab-ul.
+Tokenurile sunt semnate cu `SECRET_KEY`. Pentru că tokenul merge în header și nu într-un cookie, nu avem nevoie de CSRF între frontend și API. Frontendul ține `access` doar în memorie și `refresh` în `sessionStorage`, care se golește când se închide tab-ul. La o pagină reîncărcată, primul pas e un `refresh`.
 
 **`POST /api/auth/login/`**
 
@@ -401,13 +401,27 @@ flowchart LR
 
 E același principiu ca la calculul lui π din curs: fiecare proces primește o parte din simulări și o sămânță proprie de numere aleatoare (din `SeedSequence.spawn`), lucrează singur, iar la final adunăm rezultatele. Cu aceeași sămânță de pornire, rezultatul e același oricâte procese am folosi.
 
+## Frontendul și securitatea
+
+Toate verificările se fac în backend. Frontendul nu are reguli proprii pentru sume, IBAN, sold sau eligibilitate: trimite ce a scris clientul și afișează eroarea primită de la server sub câmpul ei. Dacă cineva ocolește frontendul și cheamă API-ul direct, se lovește de aceleași verificări.
+
+| Risc | Ce face frontendul |
+|---|---|
+| XSS (cod străin rulat în pagină) | React scrie orice text ca text, nu ca HTML, iar nicăieri nu folosim `dangerouslySetInnerHTML`. Build-ul adaugă un Content-Security-Policy: scripturi și stiluri doar din fișierele noastre, cereri doar către adresa API-ului din `VITE_API_URL` |
+| Furtul tokenului | `access` stă doar în memorie și expiră în 15 minute. `refresh` stă în `sessionStorage`, se schimbă la fiecare folosire, iar cel vechi intră pe lista neagră. Mai multe cereri care primesc 401 în același timp împart un singur `refresh` |
+| Clickjacking (pagina pusă într-un iframe) | Render trimite `X-Frame-Options: DENY` și `frame-ancestors 'none'` (în `render.yaml`) |
+| Scurgeri prin `Referer` | `Referrer-Policy: no-referrer` |
+| Transfer trimis de două ori | Butonul e dezactivat cât rulează cererea, iar transferul cere o confirmare înainte |
+
+`VITE_API_URL` e publică: orice variabilă cu prefixul `VITE_` ajunge în fișierele trimise browserului. În `frontend/` nu stă nicio cheie sau parolă.
+
 ## Configurare (`.env`)
 
 | Variabilă | Exemplu local | Pentru ce |
 |---|---|---|
 | `SECRET_KEY` | un șir lung, generat | Semnează tokenurile JWT. Fără valoare implicită |
 | `DEBUG` | `True` | `False` pe Render |
-| `DATABASE_URL` | `postgres://shieldbank:shieldbank@localhost:5432/shieldbank` | Conexiunea la Postgres |
+| `DATABASE_URL` | `postgres://shieldbank:<parola>@localhost:5432/shieldbank` | Conexiunea la Postgres. Parola e cea din `POSTGRES_PASSWORD` |
 | `ALLOWED_HOSTS` | `localhost,127.0.0.1` | |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5500` | Singura adresă de unde browserul poate chema API-ul |
 | `LARGE_TRANSFER_THRESHOLD` | `5000` | De la ce sumă (RON) pleacă alerta pe email |
@@ -415,5 +429,9 @@ E același principiu ca la calculul lui π din curs: fiecare proces primește o 
 | `DEFAULT_FROM_EMAIL` | `alerte@shieldbank.local` | |
 | `RATE_LIMIT_REQUESTS` | `60` | Câte cereri are voie un IP |
 | `RATE_LIMIT_WINDOW_SECONDS` | `60` | În ce interval |
+
+Parola bazei locale stă în `.env` din rădăcina proiectului, ca `POSTGRES_PASSWORD`. De acolo o citește `docker compose`, iar fișierul nu intră în git. Postgres ascultă doar pe `127.0.0.1`, deci nu poate fi atins din rețeaua Wi-Fi. În CI, baza e un container care trăiește doar cât rulează testele, fără parolă, iar `SECRET_KEY` se generează la fiecare rulare.
+
+Frontendul are propriul `frontend/.env`, cu o singură variabilă: `VITE_API_URL` (local `http://localhost:8000`). Pentru ca browserul să poată chema API-ul, `CORS_ALLOWED_ORIGINS` din `backend/.env` trebuie să conțină `http://localhost:5500`.
 
 Porturi locale: API pe `8000`, frontend pe `5500`, Postgres pe `5432`.

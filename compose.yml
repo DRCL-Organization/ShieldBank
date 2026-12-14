@@ -3,10 +3,10 @@ services:
     image: postgres:17
     environment:
       POSTGRES_USER: shieldbank
-      POSTGRES_PASSWORD: shieldbank
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env next to compose.yml (see .env.example)}
       POSTGRES_DB: shieldbank
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

@@ -13,8 +13,8 @@ jobs:
         image: postgres:17
         env:
           POSTGRES_USER: shieldbank
-          POSTGRES_PASSWORD: shieldbank
           POSTGRES_DB: shieldbank
+          POSTGRES_HOST_AUTH_METHOD: trust
         ports:
           - 5432:5432
         options: >-
@@ -28,11 +28,10 @@ jobs:
         working-directory: backend
 
     env:
-      SECRET_KEY: ci-only-not-secret
       DEBUG: "False"
       ALLOWED_HOSTS: localhost
       SECURE_SSL_REDIRECT: "False"
-      DATABASE_URL: postgres://shieldbank:shieldbank@localhost:5432/shieldbank
+      DATABASE_URL: postgres://shieldbank@localhost:5432/shieldbank
 
     steps:
       - uses: actions/checkout@v4
@@ -42,8 +41,32 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements-dev.txt
       - run: pip install -r requirements-dev.txt
+      - run: echo "SECRET_KEY=$(python -c 'import secrets; print(secrets.token_urlsafe(50))')" >> "$GITHUB_ENV"
       - run: ruff check .
       - run: ruff format --check .
       - run: python manage.py makemigrations --check --dry-run
       - run: python manage.py check
       - run: pytest
+
+  frontend:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    env:
+      VITE_API_URL: http://localhost:8000
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+      - run: npm run build
