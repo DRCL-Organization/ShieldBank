@@ -9,7 +9,13 @@ from rest_framework.response import Response
 from accounts.models import User
 
 from . import services
-from .exceptions import AccountNotFound, CurrencyMismatch, InsufficientFunds, SameAccount
+from .exceptions import (
+    AccountNotFound,
+    CreditAccountError,
+    CurrencyMismatch,
+    InsufficientFunds,
+    SameAccount,
+)
 from .models import BankAccount
 from .serializers import TransactionSerializer, TransferSerializer, UserSerializer
 
@@ -58,7 +64,7 @@ class TransferView(GenericAPIView):
             )
         except AccountNotFound as error:
             raise NotFound(str(error)) from error
-        except (InsufficientFunds, SameAccount, CurrencyMismatch) as error:
+        except (InsufficientFunds, SameAccount, CurrencyMismatch, CreditAccountError) as error:
             return Response({'detail': str(error)}, status=status.HTTP_400_BAD_REQUEST)
 
         body = TransactionSerializer(created, context={'account': created.from_account}).data

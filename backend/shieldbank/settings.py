@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     'scoring',
     'stress',
     'audit',
+    'loans',
 ]
 
 MIDDLEWARE = [

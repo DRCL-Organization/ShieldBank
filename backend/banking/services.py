@@ -5,7 +5,13 @@ from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Q
 
-from .exceptions import AccountNotFound, CurrencyMismatch, InsufficientFunds, SameAccount
+from .exceptions import (
+    AccountNotFound,
+    CreditAccountError,
+    CurrencyMismatch,
+    InsufficientFunds,
+    SameAccount,
+)
 from .models import BankAccount, Transaction
 
 
@@ -33,6 +39,14 @@ def transfer(*, user, from_account_id, to_iban, amount, description=''):
                 f'Contul destinație e în {destination.currency}, iar al tău în {source.currency}. '
                 'Poți trimite doar între conturi în aceeași monedă.'
             )
+        if source.kind == BankAccount.CREDIT:
+            raise CreditAccountError('Din contul cardului de credit plătești doar cu cardul.')
+        if destination.kind == BankAccount.CREDIT:
+            if destination.owner_id != user.pk:
+                raise CreditAccountError(
+                    'Datoria unui card de credit o poate plăti doar titularul lui.'
+                )
+            check_credit_limit(destination, amount)
 
         if source.balance < amount:
             raise InsufficientFunds(
@@ -78,7 +92,31 @@ def send_in_background(subject, body, recipient):
     ).start()
 
 
-def withdraw(*, account_id, amount):
+def check_credit_limit(account, amount):
+    debt = account.credit_limit - account.balance
+    if amount > debt:
+        raise CreditAccountError(
+            f'Poți plăti cel mult datoria cardului: {debt} {account.currency}.'
+        )
+
+
+def credit_account(*, account_id, amount, kind, description=''):
+    with transaction.atomic():
+        account = BankAccount.objects.select_for_update().filter(pk=account_id).first()
+        if account is None:
+            raise AccountNotFound('Contul nu există.')
+        if account.kind == BankAccount.CREDIT:
+            check_credit_limit(account, amount)
+
+        account.balance += amount
+        account.save(update_fields=['balance'])
+
+        return Transaction.objects.create(
+            to_account=account, amount=amount, kind=kind, description=description
+        )
+
+
+def debit_account(*, account_id, amount, kind, description=''):
     with transaction.atomic():
         account = BankAccount.objects.select_for_update().filter(pk=account_id).first()
         if account is None:
@@ -93,5 +131,9 @@ def withdraw(*, account_id, amount):
         account.save(update_fields=['balance'])
 
         return Transaction.objects.create(
-            from_account=account, amount=amount, kind=Transaction.WITHDRAWAL
+            from_account=account, amount=amount, kind=kind, description=description
         )
+
+
+def withdraw(*, account_id, amount):
+    return debit_account(account_id=account_id, amount=amount, kind=Transaction.WITHDRAWAL)

@@ -12,3 +12,7 @@ class SameAccount(Exception):
 
 class CurrencyMismatch(Exception):
     pass
+
+
+class CreditAccountError(Exception):
+    pass

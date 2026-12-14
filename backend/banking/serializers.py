@@ -43,7 +43,15 @@ class BankAccountSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = BankAccount
-        fields = ['id', 'iban', 'kind', 'currency', 'balance', 'recent_transactions']
+        fields = [
+            'id',
+            'iban',
+            'kind',
+            'currency',
+            'balance',
+            'credit_limit',
+            'recent_transactions',
+        ]
 
     def get_recent_transactions(self, account) -> list[dict]:
         transactions = account.transactions()[:RECENT_TRANSACTIONS]
