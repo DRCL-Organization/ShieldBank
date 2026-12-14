@@ -24,12 +24,9 @@ def client_ip(request):
     return request.META['REMOTE_ADDR']
 
 
-def checks_password(request):
-    if request.method != 'POST':
-        return False
+def is_login(request):
     login_paths = {'/api/auth/login/', f'/{settings.ADMIN_URL}login/'}
-    card_reveal = request.path.startswith('/api/cards/') and request.path.endswith('/reveal/')
-    return request.path in login_paths or card_reveal
+    return request.method == 'POST' and request.path in login_paths
 
 
 def rate_limit_key(ip):
@@ -72,7 +69,7 @@ class RateLimitMiddleware:
     def __call__(self, request):
         key = rate_limit_key(client_ip(request))
         expensive = request.path in EXPENSIVE_PATHS
-        if checks_password(request):
+        if is_login(request):
             retry_after = self.register_hit(('login', key), settings.LOGIN_RATE_LIMIT_REQUESTS)
         elif expensive:
             retry_after = self.register_hit(

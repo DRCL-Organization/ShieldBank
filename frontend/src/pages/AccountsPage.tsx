@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
-import { useCards, useMe } from '../api/queries'
-import type { Account, Transaction } from '../api/types'
+import { useMe } from '../api/queries'
+import type { Transaction } from '../api/types'
 import { AccountStrip } from '../components/AccountStrip'
 import { BalancePanel } from '../components/BalancePanel'
-import { BankCard, CardPlaceholder } from '../components/BankCard'
 import { ButtonLink } from '../components/Button'
 import { CopyIbanButton } from '../components/CopyIbanButton'
 import { ErrorState, LoadingRows, Skeleton } from '../components/States'
@@ -48,13 +47,7 @@ export function AccountsPage() {
       <title>Conturi · ShieldBank</title>
       <h1 className="sr-only">Conturi</h1>
 
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-[var(--container-card)_minmax(0,1fr)]">
-        <AccountCard account={selected} />
-        <BalancePanel
-          accounts={accounts}
-          transferHref={selected.kind === 'credit' ? '/transfer' : `/transfer?din=${selected.id}`}
-        />
-      </div>
+      <BalancePanel accounts={accounts} transferHref={`/transfer?din=${selected.id}`} />
 
       <div className="mt-6">
         <AccountStrip
@@ -90,15 +83,9 @@ export function AccountsPage() {
           </p>
         </div>
 
-        {transactions.length > 0 && (
+        {transactions.length > 0 ? (
           <TransactionList transactions={transactions} onSelect={setOpenTransaction} />
-        )}
-        {transactions.length === 0 && selected.kind === 'credit' && (
-          <p className="border-t border-line px-4 py-8 md:px-6">
-            Contul ăsta nu are încă tranzacții. Plățile cu cardul de credit apar aici.
-          </p>
-        )}
-        {transactions.length === 0 && selected.kind !== 'credit' && (
+        ) : (
           <p className="border-t border-line px-4 py-8 md:px-6">
             Contul ăsta nu are încă tranzacții.{' '}
             <Link
@@ -118,59 +105,6 @@ export function AccountsPage() {
         onClose={() => setOpenTransaction(null)}
       />
     </>
-  )
-}
-
-function AccountCard({ account }: { account: Account }) {
-  const cards = useCards()
-
-  if (cards.isPending) {
-    return (
-      <div aria-hidden="true" className="aspect-card w-full max-w-card rounded-panel bg-line" />
-    )
-  }
-  if (cards.isError) {
-    return (
-      <CardPlaceholder>
-        <p className="text-bad">{cards.error.message}</p>
-        <button
-          type="button"
-          onClick={() => cards.refetch()}
-          className="h-11 font-semibold underline underline-offset-4"
-        >
-          Încearcă din nou
-        </button>
-      </CardPlaceholder>
-    )
-  }
-
-  const card = cards.data.find((candidate) => candidate.account === account.id)
-  const cardsHref = `/carduri?cont=${account.id}`
-  if (card) {
-    return (
-      <Link to={cardsHref} className="block w-full max-w-card rounded-panel">
-        <span className="sr-only">Vezi cardul în pagina Carduri. </span>
-        <BankCard card={card} />
-      </Link>
-    )
-  }
-  if (account.kind === 'credit') {
-    return (
-      <CardPlaceholder>
-        <p>Cardul de credit se cere din pagina Credit.</p>
-        <Link to="/credit" className="font-semibold underline underline-offset-4">
-          Mergi la Credit
-        </Link>
-      </CardPlaceholder>
-    )
-  }
-  return (
-    <Link to={cardsHref} className="block w-full max-w-card rounded-panel">
-      <CardPlaceholder>
-        <p>Contul ăsta n-are card.</p>
-        <p className="font-semibold underline underline-offset-4">Emite unul</p>
-      </CardPlaceholder>
-    </Link>
   )
 }
 

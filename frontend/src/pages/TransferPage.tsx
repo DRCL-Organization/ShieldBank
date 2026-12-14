@@ -1,29 +1,24 @@
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 
 import { ApiError } from '../api/client'
-import { useBeneficiaries, useMe, useSaveBeneficiary, useTransfer } from '../api/queries'
-import type { Account, SentTransfer, Transaction } from '../api/types'
-import { BeneficiaryList } from '../components/BeneficiaryList'
+import { useMe, useTransfer } from '../api/queries'
+import type { Account, Transaction } from '../api/types'
 import { Button, ButtonLink } from '../components/Button'
 import { Field, INPUT_CLASSES } from '../components/Field'
-import { RecentTransfers } from '../components/RecentTransfers'
 import { ErrorState, LoadingRows } from '../components/States'
 import {
   accountKindLabel,
-  compactIban,
   formatCents,
   formatMoney,
   groupIban,
   shortIban,
-  toCents,
   typedAmountToApi,
   typedAmountToCents,
 } from '../lib/format'
 
 export function TransferPage() {
   const me = useMe()
-  const sources = me.data?.accounts.filter((account) => account.kind !== 'credit') ?? []
 
   return (
     <>
@@ -32,10 +27,10 @@ export function TransferPage() {
       <div className="mt-6">
         {me.isPending && <LoadingRows rows={4} />}
         {me.isError && <ErrorState error={me.error} onRetry={() => me.refetch()} />}
-        {me.data && sources.length === 0 && <p>Nu ai niciun cont din care să trimiți bani.</p>}
-        {me.data && sources.length > 0 && (
-          <TransferForm accounts={me.data.accounts} sources={sources} />
+        {me.data && me.data.accounts.length === 0 && (
+          <p>Nu ai niciun cont din care să trimiți bani.</p>
         )}
+        {me.data && me.data.accounts.length > 0 && <TransferForm accounts={me.data.accounts} />}
       </div>
     </>
   )
@@ -45,36 +40,20 @@ function accountOption(account: Account): string {
   return `${accountKindLabel(account.kind)} ${shortIban(account.iban)} · ${formatMoney(account.balance, account.currency)}`
 }
 
-function amountForInput(apiAmount: string): string {
-  const cents = typedAmountToCents(apiAmount)
-  return cents === null ? apiAmount : formatCents(cents)
-}
-
-interface TransferFormProps {
-  accounts: Account[]
-  sources: Account[]
-}
-
-function TransferForm({ accounts, sources }: TransferFormProps) {
+function TransferForm({ accounts }: { accounts: Account[] }) {
   const [params] = useSearchParams()
-  const preselected = sources.find((account) => account.id === Number(params.get('din')))
-  const repeating = params.has('catre') && params.has('suma')
-  const [fromId, setFromId] = useState((preselected ?? sources[0]).id)
-  const [iban, setIban] = useState(() => groupIban(params.get('catre') ?? ''))
-  const [amount, setAmount] = useState(() => amountForInput(params.get('suma') ?? ''))
-  const [description, setDescription] = useState(() => params.get('descriere') ?? '')
-  const [confirming, setConfirming] = useState(repeating)
+  const preselected = accounts.find((account) => account.id === Number(params.get('din')))
+  const [fromId, setFromId] = useState((preselected ?? accounts[0]).id)
+  const [iban, setIban] = useState('')
+  const [amount, setAmount] = useState('')
+  const [description, setDescription] = useState('')
+  const [confirming, setConfirming] = useState(false)
   const transfer = useTransfer()
-  const beneficiaries = useBeneficiaries()
-  const submitRef = useRef<HTMLButtonElement>(null)
 
-  const source = sources.find((account) => account.id === fromId) ?? sources[0]
+  const source = accounts.find((account) => account.id === fromId) ?? accounts[0]
   const amountCents = typedAmountToCents(amount)
   const amountLabel = amountCents === null ? null : `${formatCents(amountCents)} ${source.currency}`
   const otherAccounts = accounts.filter((account) => account.id !== source.id)
-  const recipient = beneficiaries.data?.find(
-    (beneficiary) => beneficiary.iban === compactIban(iban),
-  )
 
   const error = transfer.error instanceof ApiError ? transfer.error : null
   const fieldErrors = error?.fieldErrors ?? {}
@@ -118,34 +97,12 @@ function TransferForm({ accounts, sources }: TransferFormProps) {
     transfer.reset()
   }
 
-  function repeat(sent: SentTransfer) {
-    const from = sources.find((account) => account.id === sent.from_account)
-    if (from) {
-      setFromId(from.id)
-    }
-    setIban(groupIban(sent.to_iban))
-    setAmount(formatCents(toCents(sent.amount)))
-    setDescription(sent.description)
-    transfer.reset()
-    setConfirming(true)
-    // A repeat from the beneficiary sheet arrives before the sheet closes, and closing
-    // hands focus back to the sheet's opener. Waiting a frame keeps focus on the button.
-    requestAnimationFrame(() => submitRef.current?.focus())
-  }
-
   if (transfer.isSuccess) {
-    return (
-      <TransferDone
-        transaction={transfer.data}
-        source={source}
-        accounts={accounts}
-        onStartOver={startOver}
-      />
-    )
+    return <TransferDone transaction={transfer.data} source={source} onStartOver={startOver} />
   }
 
   return (
-    <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-[minmax(0,1fr)_24rem]">
+    <div className="grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_24rem]">
       <form
         noValidate
         onSubmit={submit}
@@ -161,7 +118,7 @@ function TransferForm({ accounts, sources }: TransferFormProps) {
               aria-invalid={invalid}
               className={INPUT_CLASSES}
             >
-              {sources.map((account) => (
+              {accounts.map((account) => (
                 <option key={account.id} value={account.id}>
                   {accountOption(account)}
                 </option>
@@ -246,12 +203,7 @@ function TransferForm({ accounts, sources }: TransferFormProps) {
 
         <div aria-live="polite" className="flex flex-col gap-3 pt-2">
           {generalError && <p className="text-bad">{generalError}</p>}
-          <Button
-            ref={submitRef}
-            type="submit"
-            className="h-12 w-full"
-            disabled={transfer.isPending}
-          >
+          <Button type="submit" className="h-12 w-full" disabled={transfer.isPending}>
             {transfer.isPending
               ? 'Se trimite…'
               : confirming
@@ -266,38 +218,30 @@ function TransferForm({ accounts, sources }: TransferFormProps) {
         </div>
       </form>
 
-      <div className="flex flex-col gap-6">
-        <aside
-          aria-labelledby="transfer-summary"
-          className="rounded-panel border border-line bg-surface p-5 md:p-6"
-        >
-          <h2 id="transfer-summary" className="text-title font-semibold">
-            Verifică înainte să trimiți
-          </h2>
-          <dl className="mt-4 flex flex-col">
-            <SummaryRow label="Din">
-              {accountKindLabel(source.kind)}{' '}
-              <span className="font-mono text-muted">{shortIban(source.iban)}</span>
-            </SummaryRow>
-            <SummaryRow label="Sold disponibil">
-              {formatMoney(source.balance, source.currency)}
-            </SummaryRow>
-            <SummaryRow label="Către">
-              {recipient && <span className="block font-semibold">{recipient.name}</span>}
-              {iban ? <span className="font-mono text-label">{groupIban(iban)}</span> : '—'}
-            </SummaryRow>
-            <SummaryRow label="Suma">
-              <span className="font-semibold">{amountLabel ?? '—'}</span>
-            </SummaryRow>
-            {description && <SummaryRow label="Descriere">{description}</SummaryRow>}
-          </dl>
-        </aside>
-        <BeneficiaryList
-          onPick={(beneficiary) => editIban(groupIban(beneficiary.iban))}
-          onRepeat={repeat}
-        />
-        <RecentTransfers accounts={accounts} onRepeat={repeat} />
-      </div>
+      <aside
+        aria-labelledby="transfer-summary"
+        className="rounded-panel border border-line bg-surface p-5 md:p-6"
+      >
+        <h2 id="transfer-summary" className="text-title font-semibold">
+          Verifică înainte să trimiți
+        </h2>
+        <dl className="mt-4 flex flex-col">
+          <SummaryRow label="Din">
+            {accountKindLabel(source.kind)}{' '}
+            <span className="font-mono text-muted">{shortIban(source.iban)}</span>
+          </SummaryRow>
+          <SummaryRow label="Sold disponibil">
+            {formatMoney(source.balance, source.currency)}
+          </SummaryRow>
+          <SummaryRow label="Către">
+            {iban ? <span className="font-mono text-label">{groupIban(iban)}</span> : '—'}
+          </SummaryRow>
+          <SummaryRow label="Suma">
+            <span className="font-semibold">{amountLabel ?? '—'}</span>
+          </SummaryRow>
+          {description && <SummaryRow label="Descriere">{description}</SummaryRow>}
+        </dl>
+      </aside>
     </div>
   )
 }
@@ -314,14 +258,10 @@ function SummaryRow({ label, children }: { label: string; children: ReactNode })
 interface TransferDoneProps {
   transaction: Transaction
   source: Account
-  accounts: Account[]
   onStartOver: () => void
 }
 
-function TransferDone({ transaction, source, accounts, onStartOver }: TransferDoneProps) {
-  const iban = transaction.counterparty_iban
-  const own = accounts.some((account) => account.iban === iban)
-
+function TransferDone({ transaction, source, onStartOver }: TransferDoneProps) {
   return (
     <section
       aria-labelledby="transfer-done"
@@ -342,7 +282,6 @@ function TransferDone({ transaction, source, accounts, onStartOver }: TransferDo
         Sold nou în {accountKindLabel(source.kind)}:{' '}
         <span className="font-semibold">{formatMoney(source.balance, source.currency)}</span>
       </p>
-      {iban && !own && <SaveBeneficiary iban={iban} />}
       <div className="mt-8 flex flex-wrap gap-3">
         <Button onClick={onStartOver}>Fă alt transfer</Button>
         <ButtonLink variant="secondary" to={`/conturi?cont=${source.id}`}>
@@ -350,61 +289,5 @@ function TransferDone({ transaction, source, accounts, onStartOver }: TransferDo
         </ButtonLink>
       </div>
     </section>
-  )
-}
-
-function SaveBeneficiary({ iban }: { iban: string }) {
-  const [name, setName] = useState('')
-  const save = useSaveBeneficiary()
-  const beneficiaries = useBeneficiaries()
-  const known = beneficiaries.data?.some((beneficiary) => beneficiary.iban === iban) ?? true
-  const error = save.error instanceof ApiError ? save.error : null
-  const nameErrors = error?.fieldErrors.name
-  const otherError = error && !nameErrors ? error.message : null
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    save.mutate({ name, iban })
-  }
-
-  if (save.isSuccess) {
-    return (
-      <p className="mt-6 border-t border-line pt-4">
-        Beneficiar salvat: <span className="font-semibold">{save.data.name}</span>
-      </p>
-    )
-  }
-  if (known) {
-    return null
-  }
-
-  return (
-    <form
-      noValidate
-      onSubmit={submit}
-      className="mt-6 flex flex-col gap-3 border-t border-line pt-4"
-    >
-      <Field label="Nume beneficiar" errors={nameErrors}>
-        {({ id, describedBy, invalid }) => (
-          <input
-            id={id}
-            value={name}
-            onChange={(event) => {
-              setName(event.target.value)
-              save.reset()
-            }}
-            placeholder="De exemplu: Mihai Ionescu"
-            autoComplete="off"
-            aria-describedby={describedBy}
-            aria-invalid={invalid}
-            className={INPUT_CLASSES}
-          />
-        )}
-      </Field>
-      {otherError && <p className="text-bad">{otherError}</p>}
-      <Button type="submit" variant="secondary" className="self-start" disabled={save.isPending}>
-        {save.isPending ? 'Se salvează…' : 'Salvează beneficiarul'}
-      </Button>
-    </form>
   )
 }

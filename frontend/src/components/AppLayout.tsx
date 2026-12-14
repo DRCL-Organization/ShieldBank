@@ -9,10 +9,9 @@ import { ShieldMark } from './ShieldMark'
 
 const NAV_ITEMS = [
   { to: '/conturi', label: 'Conturi', short: 'Conturi' },
-  { to: '/carduri', label: 'Carduri', short: 'Carduri' },
   { to: '/transfer', label: 'Transfer', short: 'Transfer' },
   { to: '/risc', label: 'Risc', short: 'Risc' },
-  { to: '/credit', label: 'Credit', short: 'Credit' },
+  { to: '/scor', label: 'Scor de credit', short: 'Scor' },
 ]
 const STAFF_NAV_ITEM = { to: '/audit', label: 'Audit', short: 'Audit' }
 

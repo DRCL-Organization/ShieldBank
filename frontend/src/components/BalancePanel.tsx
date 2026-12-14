@@ -16,10 +16,7 @@ interface BalancePanelProps {
 }
 
 export function BalancePanel({ accounts, transferHref }: BalancePanelProps) {
-  const ownMoney = accounts.filter((account) => account.kind !== 'credit')
-  const totals = totalsByCurrency(ownMoney)
-  const [[currency, cents], ...otherTotals] =
-    totals.length > 0 ? totals : [[accounts[0].currency, 0n] as [string, bigint]]
+  const [[currency, cents], ...otherTotals] = totalsByCurrency(accounts)
   const { whole, fraction } = splitCents(cents)
 
   return (

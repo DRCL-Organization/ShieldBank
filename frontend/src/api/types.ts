@@ -1,6 +1,5 @@
-export type AccountKind = 'current' | 'savings' | 'investment' | 'credit'
-export type TransactionKind =
-  'transfer' | 'deposit' | 'withdrawal' | 'card_payment' | 'loan_disbursement' | 'loan_payment'
+export type AccountKind = 'current' | 'savings' | 'investment'
+export type TransactionKind = 'transfer' | 'deposit' | 'withdrawal'
 
 export interface Transaction {
   id: number
@@ -18,7 +17,6 @@ export interface Account {
   kind: AccountKind
   currency: string
   balance: string
-  credit_limit: string
   recent_transactions: Transaction[]
 }
 
@@ -55,53 +53,6 @@ export interface TransferRequest {
   to_iban: string
   amount: string
   description: string
-}
-
-export type CardNetwork = 'visa' | 'mastercard'
-export type CardStatus = 'active' | 'frozen'
-
-export interface Card {
-  id: number
-  account: number
-  account_kind: AccountKind
-  account_iban: string
-  network: CardNetwork
-  last4: string
-  holder_name: string
-  expiry_month: number
-  expiry_year: number
-  status: CardStatus
-  created_at: string
-}
-
-export interface CardDetails {
-  number: string
-  cvv: string
-  expiry_month: number
-  expiry_year: number
-  holder_name: string
-}
-
-export interface CardPaymentRequest {
-  merchant: string
-  amount: string
-}
-
-export interface Beneficiary {
-  id: number
-  name: string
-  iban: string
-  created_at: string
-}
-
-export interface SentTransfer {
-  id: number
-  from_account: number
-  to_iban: string
-  amount: string
-  currency: string
-  description: string
-  created_at: string
 }
 
 export interface BenchmarkRun {

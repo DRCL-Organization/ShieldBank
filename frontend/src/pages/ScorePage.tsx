@@ -27,13 +27,13 @@ function reasonValue(reason: ScoreReason): string {
   }
 }
 
-export function CreditPage() {
+export function ScorePage() {
   const score = useCreditScore()
 
   return (
     <>
-      <title>Credit · ShieldBank</title>
-      <h1 className="text-heading font-semibold">Credit</h1>
+      <title>Scor de credit · ShieldBank</title>
+      <h1 className="text-heading font-semibold">Scor de credit</h1>
       <p className="mt-2 max-w-prose">
         Scorul vine din istoricul tranzacțiilor tale din ultimele 90 de zile, pe toate conturile.
       </p>

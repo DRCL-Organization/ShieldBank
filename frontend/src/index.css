@@ -47,11 +47,8 @@
   --shadow-*: initial;
   --shadow-sheet: 0 -8px 24px rgb(17 17 17 / 0.12);
 
-  --aspect-card: 85.6 / 54;
-
   --container-*: initial;
   --container-page: 1120px;
-  --container-card: 340px;
   --container-form: 400px;
   --container-panel: 36rem;
   --container-table: 28rem;

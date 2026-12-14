@@ -7,12 +7,11 @@ import { AppLayout } from './components/AppLayout'
 import './index.css'
 import { AccountsPage } from './pages/AccountsPage'
 import { AuditPage } from './pages/AuditPage'
-import { CardsPage } from './pages/CardsPage'
-import { CreditPage } from './pages/CreditPage'
 import { CrashPage, NotFoundPage } from './pages/FallbackPages'
 import { HistoryPage } from './pages/HistoryPage'
 import { LoginPage } from './pages/LoginPage'
 import { RiskPage } from './pages/RiskPage'
+import { ScorePage } from './pages/ScorePage'
 import { TransferPage } from './pages/TransferPage'
 
 const queryClient = new QueryClient({
@@ -31,11 +30,9 @@ const router = createBrowserRouter([
     children: [
       { path: '/conturi', element: <AccountsPage /> },
       { path: '/conturi/:accountId/istoric', element: <HistoryPage /> },
-      { path: '/carduri', element: <CardsPage /> },
       { path: '/transfer', element: <TransferPage /> },
       { path: '/risc', element: <RiskPage /> },
-      { path: '/credit', element: <CreditPage /> },
-      { path: '/scor', element: <Navigate to="/credit" replace /> },
+      { path: '/scor', element: <ScorePage /> },
       { path: '/audit', element: <AuditPage /> },
     ],
   },
