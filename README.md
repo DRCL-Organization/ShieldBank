@@ -6,19 +6,34 @@ ShieldBank este nucleul unei bănci digitale mici: transferuri care rămân core
 
 Ai nevoie de Python 3.12 și Docker.
 
+Întâi parolele, o singură dată:
+
+1. `cp .env.example .env` în rădăcina proiectului și alegi o parolă pentru `POSTGRES_PASSWORD`.
+2. `cp backend/.env.example backend/.env` și completezi `SECRET_KEY`, `SEED_PASSWORD`, iar în `DATABASE_URL` pui aceeași parolă ca la pasul 1.
+
 ```bash
 docker compose up -d
 cd backend
 pip install -r requirements-dev.txt
-cp .env.example .env        # completează valorile goale
 python manage.py migrate
-python manage.py seed       # 5 clienți cu 90 de zile de istoric
+python manage.py seed
 python manage.py runserver
 ```
 
 Cont de test: `ana.popescu@example.com`, cu parola pe care ai pus-o în `SEED_PASSWORD`.
 
-Teste: `cd backend && pytest`. Rulează pe Postgres, pentru că testele de concurență au nevoie de blocări pe rânduri.
+Frontendul, într-un alt terminal (Node 22):
+
+```bash
+cd frontend
+cp .env.example .env
+npm install
+npm run dev
+```
+
+Se deschide pe `http://localhost:5500`. În `backend/.env`, `CORS_ALLOWED_ORIGINS` trebuie să conțină `http://localhost:5500`, altfel browserul blochează cererile către API.
+
+Teste: `cd backend && pytest`, `cd frontend && npm test`. Rulează pe Postgres, pentru că testele de concurență au nevoie de blocări pe rânduri.
 
 ## Cum funcționează
 
@@ -26,8 +41,8 @@ Teste: `cd backend && pytest`. Rulează pe Postgres, pentru că testele de concu
 - **Alerta pe email**: un transfer peste pragul din `.env` trimite un email pe un fir separat, după ce transferul s-a salvat. Local, emailul apare în consolă.
 - **Audit și limitare** (`backend/audit/`): fiecare cerere se salvează cu IP, status și latență; prea multe cereri de la același IP primesc 429.
 - **Riscul** (`backend/risk/`): simularea Monte Carlo rulează pe mai multe procese.
+- **Frontendul** (`frontend/`): React cu Vite. Nu verifică nimic singur: trimite cererea și afișează eroarea serverului. Aspectul e descris în `docs/DESIGN.md`, securitatea în `docs/ARCHITECTURE.md`.
 
 ## Ce nu e gata încă
 
-- Frontendul.
-- Pagina de risc, scorul de credit și testele de încărcare.
+- Pagina de audit din frontend: API-ul nu are încă `GET /api/audit/`.
