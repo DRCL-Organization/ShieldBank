@@ -1,26 +1,26 @@
 {
-  "machine": "laptop Dragos, 4 nuclee",
-  "measured_at": "2026-12-14T01:39:02+02:00",
-  "simulations": 100000,
+  "machine": "laptop",
+  "measured_at": "2026-12-14T13:21:22+02:00",
+  "simulations": 10000000,
   "horizon_days": 30,
   "runs": [
     {
       "workers": 1,
-      "seconds": 0.0102,
+      "seconds": 0.6218,
       "speedup": 1.0,
       "efficiency": 1.0
     },
     {
       "workers": 2,
-      "seconds": 0.3251,
-      "speedup": 0.03,
-      "efficiency": 0.02
+      "seconds": 0.4035,
+      "speedup": 1.54,
+      "efficiency": 0.77
     },
     {
       "workers": 4,
-      "seconds": 0.3178,
-      "speedup": 0.03,
-      "efficiency": 0.01
+      "seconds": 0.3417,
+      "speedup": 1.82,
+      "efficiency": 0.45
     }
   ]
 }

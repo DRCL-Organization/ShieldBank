@@ -1,3 +1,4 @@
+import multiprocessing
 import os
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -12,6 +13,9 @@ DEFAULT_SIMULATIONS = 100_000
 DEFAULT_HORIZON_DAYS = 30
 DEFAULT_HISTOGRAM_BINS = 24
 DEFAULT_CHUNKS = 8
+BENCHMARK_SIMULATIONS = 10_000_000
+BENCHMARK_BATCH_SIZE = 250_000
+BENCHMARK_HIST_BINS = 1000
 
 
 def simulate_chunk(
@@ -122,3 +126,79 @@ def run_simulation(
             'counts': [int(c) for c in counts],
         },
     }
+
+
+def simulate_chunk_histogram(
+    n: int,
+    seed: np.random.SeedSequence | int,
+    portfolio: dict[str, float],
+    horizon_days: int = DEFAULT_HORIZON_DAYS,
+    *,
+    batch_size: int = BENCHMARK_BATCH_SIZE,
+) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    initial_total = sum(portfolio.values())
+    hist = np.zeros(BENCHMARK_HIST_BINS, dtype=np.int64)
+    horizon_years = horizon_days / TRADING_DAYS_PER_YEAR
+    hist_range = (-0.5 * initial_total, 0.5 * initial_total)
+
+    pos = 0
+    while pos < n:
+        batch = min(batch_size, n - pos)
+        final_values = np.zeros(batch, dtype=np.float64)
+        for kind, balance in portfolio.items():
+            params = get_asset_params(kind)
+            if params.annual_return == 0.0 and params.annual_volatility == 0.0:
+                final_values += balance
+                continue
+            drift = (params.annual_return - 0.5 * params.annual_volatility**2) * horizon_years
+            vol = params.annual_volatility * np.sqrt(horizon_years)
+            final_values += balance * np.exp(drift + vol * rng.standard_normal(batch))
+
+        counts, _ = np.histogram(
+            initial_total - final_values, bins=BENCHMARK_HIST_BINS, range=hist_range
+        )
+        hist += counts
+        pos += batch
+
+    return hist
+
+
+def _run_histogram_chunk(
+    args: tuple[int, np.random.SeedSequence, dict[str, float], int],
+) -> np.ndarray:
+    n, seed, portfolio, horizon_days = args
+    return simulate_chunk_histogram(n, seed, portfolio, horizon_days)
+
+
+def run_parallel_benchmark_once(
+    portfolio: dict[str, float],
+    *,
+    simulations: int = BENCHMARK_SIMULATIONS,
+    horizon_days: int = DEFAULT_HORIZON_DAYS,
+    workers: int = 1,
+    seed: int = 42,
+    num_chunks: int = DEFAULT_CHUNKS,
+) -> float:
+    clean_portfolio = normalize_portfolio(portfolio)
+    t0 = time.perf_counter()
+    chunk_sizes = _split_counts(simulations, num_chunks)
+    child_seeds = np.random.SeedSequence(seed).spawn(len(chunk_sizes))
+    tasks = [
+        (n, child_seed, clean_portfolio, horizon_days)
+        for n, child_seed in zip(chunk_sizes, child_seeds, strict=True)
+    ]
+
+    if workers == 1:
+        hists = [_run_histogram_chunk(task) for task in tasks]
+    else:
+        mp_ctx = (
+            multiprocessing.get_context('fork')
+            if 'fork' in multiprocessing.get_all_start_methods()
+            else None
+        )
+        with ProcessPoolExecutor(max_workers=workers, mp_context=mp_ctx) as executor:
+            hists = list(executor.map(_run_histogram_chunk, tasks))
+
+    _ = sum(hists)
+    return round(time.perf_counter() - t0, 4)
