@@ -69,3 +69,14 @@ def test_credit_score_returns_score_and_top_three_reasons(auth_client, ana_histo
     for reason in body['reasons']:
         assert set(reason.keys()) == {'feature', 'label', 'value', 'effect'}
         assert reason['effect'] in {'positive', 'negative'}
+
+
+@pytest.mark.django_db
+def test_credit_score_without_accounts_is_ineligible(auth_client):
+    response = auth_client.get('/api/credit-score/')
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body['score'] == 0
+    assert body['eligible'] is False
+    assert 'Istoric insuficient' in body['detail']

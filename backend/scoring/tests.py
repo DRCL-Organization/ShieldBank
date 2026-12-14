@@ -95,3 +95,25 @@ def test_train_scoring_command_saves_model(tmp_path):
     call_command('train_scoring', '--samples', '800', '--output', str(output_file))
 
     assert output_file.exists()
+
+
+def test_insufficient_history_returns_zero_and_ineligible(tmp_path):
+    model_path = tmp_path / 'credit_model.joblib'
+    train_and_save_model(n_samples=800, seed=42, output_path=model_path)
+
+    result = predict_credit_score(
+        {
+            'avg_monthly_income': 0.0,
+            'expense_ratio': 0.0,
+            'balance_volatility': 0.0,
+            'low_balance_days': 0,
+            'account_age_days': 0,
+        },
+        model_path=model_path,
+    )
+
+    assert result['score'] == 0
+    assert result['eligible'] is False
+    assert result['model'] == 'insufficient_history'
+    assert 'Istoric insuficient' in result['detail']
+    assert result['reasons'][0]['label'] == 'Istoric insuficient'
