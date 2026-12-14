@@ -109,3 +109,21 @@ class Transaction(models.Model):
 
     def __str__(self):
         return f'{self.get_kind_display()} {self.amount} RON'
+
+
+class Beneficiary(models.Model):
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='beneficiaries'
+    )
+    name = models.CharField(max_length=70)
+    iban = models.CharField(max_length=34)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['name']
+        constraints = [
+            models.UniqueConstraint(fields=['owner', 'iban'], name='beneficiary_unique_per_owner'),
+        ]
+
+    def __str__(self):
+        return f'{self.name} ({self.iban})'
