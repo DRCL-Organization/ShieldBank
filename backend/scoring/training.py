@@ -157,11 +157,34 @@ def _compute_contributions(pipeline: Pipeline, x_df: pd.DataFrame) -> np.ndarray
     return ll_1 - ll_0
 
 
+def has_sufficient_history(feature_values: dict[str, float]) -> bool:
+    return (
+        float(feature_values.get('avg_monthly_income', 0.0)) > 0.0
+        or float(feature_values.get('expense_ratio', 0.0)) > 0.0
+    )
+
+
 def predict_credit_score(
     feature_values: dict[str, float],
     *,
     model_path: Path = MODEL_FILE,
 ) -> dict:
+    if not has_sufficient_history(feature_values):
+        return {
+            'score': 0,
+            'eligible': False,
+            'model': 'insufficient_history',
+            'detail': 'Istoric insuficient pentru calculul scorului de credit.',
+            'reasons': [
+                {
+                    'feature': 'insufficient_history',
+                    'label': 'Istoric insuficient',
+                    'value': 0,
+                    'effect': 'negative',
+                }
+            ],
+        }
+
     bundle = load_model_bundle(model_path)
     pipeline: Pipeline = bundle['pipeline']
     feature_names: list[str] = bundle['feature_names']

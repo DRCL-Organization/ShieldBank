@@ -23,7 +23,7 @@ def simulate_chunk(
     rng = np.random.default_rng(seed)
     initial_total = sum(portfolio.values())
     final_values = np.zeros(n, dtype=np.float64)
-    dt = 1.0 / TRADING_DAYS_PER_YEAR
+    horizon_years = horizon_days / TRADING_DAYS_PER_YEAR
 
     for kind, balance in portfolio.items():
         params = get_asset_params(kind)
@@ -31,10 +31,10 @@ def simulate_chunk(
             final_values += balance
             continue
 
-        drift = (params.annual_return - 0.5 * params.annual_volatility**2) * dt
-        vol = params.annual_volatility * np.sqrt(dt)
-        daily_shocks = rng.standard_normal((n, horizon_days))
-        log_returns = np.sum(drift + vol * daily_shocks, axis=1)
+        drift = (params.annual_return - 0.5 * params.annual_volatility**2) * horizon_years
+        vol = params.annual_volatility * np.sqrt(horizon_years)
+        shocks = rng.standard_normal(n)
+        log_returns = drift + vol * shocks
         final_values += balance * np.exp(log_returns)
 
     return initial_total - final_values
