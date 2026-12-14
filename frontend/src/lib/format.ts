@@ -14,6 +14,13 @@ const dayWithYearFormat = new Intl.DateTimeFormat('ro-RO', {
   month: 'long',
   year: 'numeric',
 })
+const logTimeFormat = new Intl.DateTimeFormat('ro-RO', {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+})
 const dateFormat = new Intl.DateTimeFormat('ro-RO', {
   day: 'numeric',
   month: 'long',
@@ -140,6 +147,10 @@ export function formatTime(iso: string): string {
 export function formatDateTime(iso: string): string {
   const date = new Date(iso)
   return `${dateFormat.format(date)}, ${timeFormat.format(date)}`
+}
+
+export function formatLogTime(iso: string): string {
+  return logTimeFormat.format(new Date(iso))
 }
 
 export interface DayGroup {

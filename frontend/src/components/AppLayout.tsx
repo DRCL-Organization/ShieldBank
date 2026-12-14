@@ -13,6 +13,7 @@ const NAV_ITEMS = [
   { to: '/risc', label: 'Risc', short: 'Risc' },
   { to: '/scor', label: 'Scor de credit', short: 'Scor' },
 ]
+const STAFF_NAV_ITEM = { to: '/audit', label: 'Audit', short: 'Audit' }
 
 export function AppLayout() {
   const location = useLocation()
@@ -43,6 +44,7 @@ function SignedInLayout() {
   }
 
   const fullName = me.data ? `${me.data.first_name} ${me.data.last_name}` : ''
+  const navItems = me.data?.is_staff ? [...NAV_ITEMS, STAFF_NAV_ITEM] : NAV_ITEMS
 
   return (
     <div className="min-h-dvh pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
@@ -53,7 +55,7 @@ function SignedInLayout() {
             ShieldBank
           </Link>
           <nav aria-label="Principal" className="hidden h-full gap-8 md:flex">
-            {NAV_ITEMS.map((item) => (
+            {navItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
@@ -90,9 +92,9 @@ function SignedInLayout() {
 
       <nav
         aria-label="Principal"
-        className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-10 grid auto-cols-fr grid-flow-col border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
       >
-        {NAV_ITEMS.map((item) => (
+        {navItems.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}

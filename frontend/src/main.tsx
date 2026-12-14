@@ -6,6 +6,7 @@ import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
 import { AppLayout } from './components/AppLayout'
 import './index.css'
 import { AccountsPage } from './pages/AccountsPage'
+import { AuditPage } from './pages/AuditPage'
 import { CrashPage, NotFoundPage } from './pages/FallbackPages'
 import { HistoryPage } from './pages/HistoryPage'
 import { LoginPage } from './pages/LoginPage'
@@ -32,6 +33,7 @@ const router = createBrowserRouter([
       { path: '/transfer', element: <TransferPage /> },
       { path: '/risc', element: <RiskPage /> },
       { path: '/scor', element: <ScorePage /> },
+      { path: '/audit', element: <AuditPage /> },
     ],
   },
   { path: '*', element: <NotFoundPage /> },

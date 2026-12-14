@@ -1,6 +1,9 @@
+from datetime import timedelta
+
 import pytest
 from django.http import HttpResponse
 from django.test import RequestFactory
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import User
@@ -201,3 +204,75 @@ def test_cand_toate_locurile_de_simulare_sunt_ocupate_raspunsul_e_503(settings):
     assert while_running[0].status_code == 503
     assert while_running[0]['Retry-After'] == '5'
     assert after.status_code == 200
+
+
+@pytest.fixture
+def staff():
+    return User.objects.create_user('radu@example.com', 'Radu', 'Ilie', 'parola123', is_staff=True)
+
+
+def log_entry(minutes_ago, status_code, user=None, method='GET'):
+    return AuditLog.objects.create(
+        created_at=timezone.now() - timedelta(minutes=minutes_ago),
+        ip='10.0.0.1',
+        user=user,
+        method=method,
+        path='/api/me/',
+        status_code=status_code,
+        latency_ms=12.5,
+    )
+
+
+@pytest.mark.django_db
+def test_staff_vede_ultimele_cereri_cele_noi_primele(client, staff, ana):
+    log_entry(10, 200, user=ana)
+    log_entry(5, 429)
+    log_entry(1, 200, method='OPTIONS')
+    client.force_authenticate(staff)
+
+    response = client.get('/api/audit/')
+
+    assert response.status_code == 200
+    assert [entry['status_code'] for entry in response.data] == [429, 200]
+    assert response.data[0]['email'] is None
+    assert response.data[0]['blocked'] is True
+    assert response.data[1]['email'] == 'ana@example.com'
+    assert response.data[1]['blocked'] is False
+
+
+@pytest.mark.django_db
+def test_auditul_respecta_limita_si_filtrul_de_cereri_blocate(client, staff):
+    for minutes in range(5):
+        log_entry(minutes, 200)
+    log_entry(10, 429)
+    client.force_authenticate(staff)
+
+    limited = client.get('/api/audit/?limit=3')
+    blocked = client.get('/api/audit/?blocked=true')
+
+    assert len(limited.data) == 3
+    assert [entry['status_code'] for entry in blocked.data] == [429]
+
+
+@pytest.mark.django_db
+def test_auditul_respinge_o_limita_peste_200(client, staff):
+    client.force_authenticate(staff)
+
+    response = client.get('/api/audit/?limit=201')
+
+    assert response.status_code == 400
+    assert 'limit' in response.data
+
+
+@pytest.mark.django_db
+def test_clientul_obisnuit_nu_vede_auditul(client, ana):
+    log_entry(1, 200)
+    client.force_authenticate(ana)
+
+    assert client.get('/api/audit/').status_code == 403
+    assert client.get('/api/me/').data['is_staff'] is False
+
+
+@pytest.mark.django_db
+def test_auditul_cere_autentificare(client):
+    assert client.get('/api/audit/').status_code == 401

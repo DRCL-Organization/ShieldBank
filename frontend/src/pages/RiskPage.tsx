@@ -4,6 +4,7 @@ import { useRiskSimulation } from '../api/queries'
 import type { Benchmark, RiskResult } from '../api/types'
 import { Button } from '../components/Button'
 import { LossHistogram } from '../components/LossHistogram'
+import { Segmented } from '../components/Segmented'
 import { ErrorState } from '../components/States'
 import { formatDecimal, formatLei, formatPercent, plural } from '../lib/format'
 
@@ -31,27 +32,16 @@ export function RiskPage() {
         onSubmit={run}
         className="mt-6 flex flex-col gap-5 rounded-panel border border-line bg-surface p-5 md:flex-row md:items-end md:justify-between md:p-6"
       >
-        <fieldset>
-          <legend className="text-label font-semibold">Câte simulări</legend>
-          <div className="mt-2 flex overflow-hidden rounded-control border border-muted">
-            {SIMULATION_OPTIONS.map((option) => (
-              <label
-                key={option}
-                className="flex h-11 flex-1 cursor-pointer items-center justify-center border-muted px-4 transition-colors duration-200 not-first:border-l has-checked:bg-primary has-checked:font-semibold has-checked:text-surface has-focus-visible:outline-2 has-focus-visible:-outline-offset-4 has-focus-visible:outline-primary has-checked:has-focus-visible:outline-surface md:flex-none"
-              >
-                <input
-                  type="radio"
-                  name="simulations"
-                  value={option}
-                  checked={simulations === option}
-                  onChange={() => setSimulations(option)}
-                  className="sr-only"
-                />
-                {formatDecimal(option, 0)}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <Segmented
+          legend="Câte simulări"
+          name="simulations"
+          options={SIMULATION_OPTIONS.map((option) => ({
+            value: option,
+            label: formatDecimal(option, 0),
+          }))}
+          value={simulations}
+          onChange={setSimulations}
+        />
         <Button type="submit" className="h-12" disabled={simulation.isPending}>
           {simulation.isPending
             ? `Se simulează ${plural(simulations, 'scenariu', 'scenarii')}…`

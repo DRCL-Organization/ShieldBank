@@ -25,7 +25,20 @@ export interface Me {
   first_name: string
   last_name: string
   email: string
+  is_staff: boolean
   accounts: Account[]
+}
+
+export interface AuditEntry {
+  id: number
+  created_at: string
+  ip: string
+  email: string | null
+  method: string
+  path: string
+  status_code: number
+  latency_ms: number
+  blocked: boolean
 }
 
 export interface Page<T> {
