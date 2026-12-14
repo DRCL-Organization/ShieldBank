@@ -1,0 +1,33 @@
+databases:
+  - name: shieldbank-db
+    plan: free
+    region: frankfurt
+    databaseName: shieldbank
+    user: shieldbank
+
+services:
+  - type: web
+    name: shieldbank-api
+    runtime: python
+    plan: free
+    region: frankfurt
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --no-input && python manage.py migrate && python manage.py train_scoring
+    startCommand: gunicorn shieldbank.wsgi:application --workers 1 --threads 8
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: DATABASE_URL
+        fromDatabase:
+          name: shieldbank-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "False"
+      - key: TRUSTED_PROXY_HOPS
+        value: "2"
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: ADMIN_URL
+        sync: false

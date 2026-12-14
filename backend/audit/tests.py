@@ -1,8 +1,11 @@
 import pytest
+from django.http import HttpResponse
+from django.test import RequestFactory
 from rest_framework.test import APIClient
 
 from accounts.models import User
 
+from .middleware import RateLimitMiddleware
 from .models import AuditLog
 
 
@@ -111,3 +114,90 @@ def test_loginul_are_limita_lui_mai_mica(client, ana, limits, clock):
 
     assert attempts == [401, 401, 429]
     assert other_route.status_code == 401
+
+
+@pytest.mark.django_db
+def test_fara_proxy_headerul_x_forwarded_for_e_ignorat(client, limits, clock):
+    for index in range(3):
+        client.get('/api/me/', HTTP_X_FORWARDED_FOR=f'6.6.6.{index}')
+
+    spoofed = client.get('/api/me/', HTTP_X_FORWARDED_FOR='6.6.6.99')
+
+    assert spoofed.status_code == 429
+    assert set(AuditLog.objects.values_list('ip', flat=True)) == {'127.0.0.1'}
+
+
+@pytest.mark.django_db
+def test_in_spatele_proxy_ului_ip_ul_vine_de_la_proxy_nu_de_la_client(client, settings):
+    settings.TRUSTED_PROXY_HOPS = 2
+
+    client.get(
+        '/api/me/',
+        HTTP_X_FORWARDED_FOR='6.6.6.6, 81.196.20.14, 172.70.1.1',
+        REMOTE_ADDR='10.0.0.5',
+    )
+
+    assert AuditLog.objects.get().ip == '81.196.20.14'
+
+
+@pytest.mark.django_db
+def test_header_prea_scurt_sau_invalid_foloseste_adresa_conexiunii(client, settings):
+    settings.TRUSTED_PROXY_HOPS = 2
+
+    client.get('/api/me/', HTTP_X_FORWARDED_FOR='81.196.20.14', REMOTE_ADDR='10.0.0.5')
+    client.get('/api/me/', HTTP_X_FORWARDED_FOR='nu-e-ip, 1.1.1.1', REMOTE_ADDR='10.0.0.5')
+
+    assert list(AuditLog.objects.values_list('ip', flat=True)) == ['10.0.0.5', '10.0.0.5']
+
+
+@pytest.mark.django_db
+def test_adresele_ipv6_din_acelasi_bloc_impart_limita(client, limits, clock):
+    for index in range(3):
+        client.get('/api/me/', REMOTE_ADDR=f'2001:db8::{index + 1}')
+
+    same_block = client.get('/api/me/', REMOTE_ADDR='2001:db8::ffff')
+    other_block = client.get('/api/me/', REMOTE_ADDR='2001:db8:0:1::1')
+
+    assert same_block.status_code == 429
+    assert other_block.status_code == 401
+
+
+def test_limitatorul_uita_ip_urile_care_nu_mai_trimit_cereri(limits, clock):
+    limiter = RateLimitMiddleware(get_response=None)
+    for index in range(100):
+        limiter.register_hit(('all', f'10.0.0.{index}'), limit=3)
+    clock[0] += 61
+
+    limiter.register_hit(('all', '10.0.1.1'), limit=3)
+
+    assert list(limiter.hits) == [('all', '10.0.1.1')]
+
+
+@pytest.mark.django_db
+def test_simularea_de_risc_are_limita_ei_mai_mica(client, limits, clock):
+    limits.EXPENSIVE_RATE_LIMIT_REQUESTS = 2
+
+    attempts = [client.get('/api/risk/var/').status_code for _ in range(3)]
+    other_route = client.get('/api/me/')
+
+    assert attempts == [401, 401, 429]
+    assert other_route.status_code == 401
+
+
+def test_cand_toate_locurile_de_simulare_sunt_ocupate_raspunsul_e_503(settings):
+    settings.EXPENSIVE_CONCURRENCY = 1
+    request = RequestFactory().get('/api/risk/var/')
+    while_running = []
+
+    def simulation(request):
+        while_running.append(limiter(RequestFactory().get('/api/risk/var/')))
+        return HttpResponse(status=200)
+
+    limiter = RateLimitMiddleware(get_response=simulation)
+    first = limiter(request)
+    after = limiter(RequestFactory().get('/api/risk/var/'))
+
+    assert first.status_code == 200
+    assert while_running[0].status_code == 503
+    assert while_running[0]['Retry-After'] == '5'
+    assert after.status_code == 200

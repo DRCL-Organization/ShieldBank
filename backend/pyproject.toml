@@ -3,7 +3,7 @@ line-length = 100
 extend-exclude = ["*/migrations/*"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "DJ"]
+select = ["E", "F", "I", "B", "DJ", "S608", "S610", "S611"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "shieldbank.settings"

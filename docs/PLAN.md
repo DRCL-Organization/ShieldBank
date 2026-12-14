@@ -109,15 +109,15 @@ Gata când: transferul de 6.000 RON afișează emailul în consolă.
 **Pasul 6. Middleware.** (gata) `AuditMiddleware` (ip, user, metodă, cale, status, latență, header `X-Response-Time`) și `RateLimitMiddleware` (fereastră glisantă per IP, răspuns 429 cu `Retry-After`, limita din `.env`), cu limită separată și mai mică pentru login.
 Gata când: testul arată că cererea peste limită primește 429 și că fiecare cerere apare în `AuditLog`.
 
-**Pasul 7. CORS și frontendul de bază.** `django-cors-headers` doar pentru originea frontendului. În `frontend/`: `api.js` (cereri cu `Authorization: Bearer`, refresh când expiră tokenul, tratarea erorilor), meniul comun, paginile de login, conturi și transfer, cu stări de încărcare, gol și eroare.
+**Pasul 7. CORS și frontendul de bază.** (backend gata: CORS din `CORS_ALLOWED_ORIGINS`, cu `Retry-After` și `X-Response-Time` citibile din browser; frontendul rămâne) `django-cors-headers` doar pentru originea frontendului. În `frontend/`: `api.js` (cereri cu `Authorization: Bearer`, refresh când expiră tokenul, tratarea erorilor), meniul comun, paginile de login, conturi și transfer, cu stări de încărcare, gol și eroare.
 Gata când: din browser te poți loga, îți vezi conturile și faci un transfer.
 
 ➜ **Sincronizare 3:** Dragoș folosește `api.js` și meniul pentru paginile lui.
 
-**Pasul 8. Securizare și deploy.** `DEBUG=False`, `SECRET_KEY` doar din mediu, fără valoare implicită, `ALLOWED_HOSTS`, HTTPS, CORS doar pentru adresa frontendului de pe Render, IP-ul real luat corect din spatele proxy-ului pentru rate limiting (se schimbă doar `client_ip()` din `audit/middleware.py`), gunicorn cu un singur proces și mai multe fire, pentru că limitatorul ține cererile în memoria procesului, parole noi pentru utilizatorii din seed și pentru admin. Apoi deploy pe Render, `migrate` și `seed` pe baza de acolo.
+**Pasul 8. Securizare și deploy.** (securizarea și `render.yaml` gata, `check --deploy` curat. Rămâne: în Render, New → Blueprint; completezi `CORS_ALLOWED_ORIGINS` și `ADMIN_URL` (o cale greu de ghicit, terminată cu `/`); seed-ul de pe laptop cu adresa externă a bazei citită cu `read -s`, nu scrisă în comandă. Apoi verifici `TRUSTED_PROXY_HOPS`: trimiți o cerere cu header-ul `X-Forwarded-For: 1.2.3.4` și te uiți în audit: IP-ul tău real înseamnă corect, `1.2.3.4` înseamnă prea mare (scazi 1), un IP Render sau Cloudflare înseamnă prea mic (crești 1).) `DEBUG=False`, `SECRET_KEY` doar din mediu, fără valoare implicită, `ALLOWED_HOSTS`, HTTPS, CORS doar pentru adresa frontendului de pe Render, IP-ul real luat corect din spatele proxy-ului pentru rate limiting (se schimbă doar `client_ip()` din `audit/middleware.py`), gunicorn cu un singur proces și mai multe fire, pentru că limitatorul ține cererile în memoria procesului, parole noi pentru utilizatorii din seed și pentru admin. Apoi deploy pe Render, `migrate` și `seed` pe baza de acolo.
 Gata când: `python manage.py check --deploy` nu mai dă avertismente și aplicația merge de la adresa publică.
 
-**Pasul 9. README.** Ce face aplicația, cum rulezi local, cum faci seed, adresa publică, ce e simulat.
+**Pasul 9. README.** (gata, fără adresa publică) Ce face aplicația, cum rulezi local, cum faci seed, adresa publică, ce e simulat.
 
 **Extra.** O pagină de audit în frontend: ultimele cereri, latența și IP-urile blocate.
 
@@ -161,6 +161,7 @@ Gata când: arată limita din `.env` respectată exact și se poate rula și pe 
 - Înainte de merge, cine a scris pasul îi explică celuilalt în două minute ce face codul. Dacă nu poate explica o parte scrisă cu AI, o rescrie până o înțelege.
 - Claudiu deține `settings.py` și `urls.py` din proiect. Dragoș îi cere lui Claudiu să adauge o setare sau o rută.
 - Fiecare face commit cu numele lui.
+- Nicio parolă, cheie sau adresă de bază de date în cod, teste, README, docs sau mesaje de commit. Valorile stau doar în `backend/.env` (care nu intră în git) și în setările Render; în fișiere se scrie doar numele variabilei.
 - Dacă timpul nu ajunge, renunțăm întâi la pașii „Extra”, apoi la deploy (prezentăm local), apoi la paginile de risc și scor din frontend (le arătăm din Swagger). Django, testul de stres și scoringul nu se taie.
 
 ## Riscuri

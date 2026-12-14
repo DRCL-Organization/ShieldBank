@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 import pytest
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.db import IntegrityError
 from django.db.models import Sum
 
@@ -50,3 +50,13 @@ def test_seed_creeaza_solduri_egale_cu_istoricul(monkeypatch):
         money_out = account.sent_transactions.aggregate(total=Sum('amount'))['total'] or 0
         assert account.balance == money_in - money_out
         assert account.balance >= 0
+
+
+@pytest.mark.django_db
+def test_seed_refuza_o_parola_slaba(monkeypatch):
+    monkeypatch.setenv('SEED_PASSWORD', '12345678')
+
+    with pytest.raises(CommandError, match='prea slabă'):
+        call_command('seed', stdout=None)
+
+    assert not User.objects.exists()
