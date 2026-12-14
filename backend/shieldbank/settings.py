@@ -10,6 +10,7 @@ env = environ.Env()
 environ.Env.read_env(BASE_DIR / '.env')
 
 SECRET_KEY = env('SECRET_KEY')
+CARD_KEY = env('CARD_KEY')
 DEBUG = env.bool('DEBUG', default=False)
 ALLOWED_HOSTS = env.list('ALLOWED_HOSTS', default=[])
 RENDER_EXTERNAL_HOSTNAME = env('RENDER_EXTERNAL_HOSTNAME', default='')
@@ -33,6 +34,8 @@ INSTALLED_APPS = [
     'scoring',
     'stress',
     'audit',
+    'cards',
+    'loans',
 ]
 
 MIDDLEWARE = [

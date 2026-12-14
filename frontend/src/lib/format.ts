@@ -178,12 +178,16 @@ const ACCOUNT_KIND_LABELS: Record<AccountKind, string> = {
   current: 'Cont curent',
   savings: 'Economii',
   investment: 'Investiții',
+  credit: 'Card de credit',
 }
 
 const TRANSACTION_KIND_LABELS: Record<TransactionKind, string> = {
   transfer: 'Transfer',
   deposit: 'Depunere',
   withdrawal: 'Retragere',
+  card_payment: 'Plată cu cardul',
+  loan_disbursement: 'Credit primit',
+  loan_payment: 'Rată credit',
 }
 
 export function accountKindLabel(kind: AccountKind): string {
@@ -203,4 +207,20 @@ export function counterpartyLabel(transaction: Transaction): string {
     return shortIban(transaction.counterparty_iban)
   }
   return transactionKindLabel(transaction.kind)
+}
+
+export function groupCardNumber(number: string): string {
+  return number.replace(/(\d{4})(?=\d)/g, '$1 ')
+}
+
+export function maskedCardNumber(last4: string): string {
+  return `•••• •••• •••• ${last4}`
+}
+
+export function formatExpiry(month: number, year: number): string {
+  return `${String(month).padStart(2, '0')}/${String(year % 100).padStart(2, '0')}`
+}
+
+export function compactIban(iban: string): string {
+  return iban.replace(/\s/g, '').toUpperCase()
 }

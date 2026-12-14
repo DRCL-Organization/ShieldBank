@@ -4,7 +4,7 @@ from rest_framework import serializers
 
 from accounts.models import User
 
-from .models import BankAccount, Transaction
+from .models import BankAccount, Beneficiary, Transaction
 
 RECENT_TRANSACTIONS = 10
 
@@ -43,7 +43,15 @@ class BankAccountSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = BankAccount
-        fields = ['id', 'iban', 'kind', 'currency', 'balance', 'recent_transactions']
+        fields = [
+            'id',
+            'iban',
+            'kind',
+            'currency',
+            'balance',
+            'credit_limit',
+            'recent_transactions',
+        ]
 
     def get_recent_transactions(self, account) -> list[dict]:
         transactions = account.transactions()[:RECENT_TRANSACTIONS]
@@ -73,3 +81,42 @@ class TransferSerializer(serializers.Serializer):
 
     def validate_to_iban(self, value):
         return value.replace(' ', '').upper()
+
+
+class SentTransferSerializer(serializers.ModelSerializer):
+    to_iban = serializers.CharField(source='to_account.iban')
+    currency = serializers.CharField(source='from_account.currency')
+
+    class Meta:
+        model = Transaction
+        fields = [
+            'id',
+            'from_account',
+            'to_iban',
+            'amount',
+            'currency',
+            'description',
+            'created_at',
+        ]
+
+
+class BeneficiarySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Beneficiary
+        fields = ['id', 'name', 'iban', 'created_at']
+        read_only_fields = ['id', 'created_at']
+
+    def validate_iban(self, value):
+        iban = value.replace(' ', '').upper()
+        account = BankAccount.objects.filter(iban=iban).first()
+        if account is None:
+            raise serializers.ValidationError('Nu există niciun cont ShieldBank cu IBAN-ul ăsta.')
+        if account.owner_id == self.context['request'].user.pk:
+            raise serializers.ValidationError(
+                'E contul tău. Îl găsești la Transfer, sub câmpul IBAN.'
+            )
+        return iban
+
+
+class BeneficiaryNameSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=70)

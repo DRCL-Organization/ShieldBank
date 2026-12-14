@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react'
+import type { ComponentProps } from 'react'
 import { Link, type LinkProps } from 'react-router'
 
 type Variant = 'primary' | 'secondary' | 'inverse' | 'quiet'
@@ -18,7 +18,7 @@ function classesFor(variant: Variant, className = ''): string {
   return `${BASE} ${VARIANTS[variant]} ${className}`
 }
 
-interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface ButtonProps extends ComponentProps<'button'> {
   variant?: Variant
 }
 

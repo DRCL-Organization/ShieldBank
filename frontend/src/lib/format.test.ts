@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest'
 
 import type { Transaction } from '../api/types'
 import {
+  compactIban,
   dayLabel,
   formatCents,
+  formatExpiry,
   formatMoney,
   formatSignedAmount,
   groupByDay,
+  groupCardNumber,
   groupIban,
   plural,
   toCents,
@@ -99,5 +102,22 @@ describe('days', () => {
       ['Azi', 2],
       ['Sâmbătă, 12 decembrie', 1],
     ])
+  })
+})
+
+describe('card display', () => {
+  it('groups the card number by four digits', () => {
+    expect(groupCardNumber('4000123412341234')).toBe('4000 1234 1234 1234')
+  })
+
+  it('writes the expiry as MM/YY', () => {
+    expect(formatExpiry(3, 2030)).toBe('03/30')
+    expect(formatExpiry(12, 2031)).toBe('12/31')
+  })
+})
+
+describe('compactIban', () => {
+  it('matches a typed IBAN with the one the API stores', () => {
+    expect(compactIban('ro49 shbk 0000 0000 0000 0002')).toBe('RO49SHBK0000000000000002')
   })
 })

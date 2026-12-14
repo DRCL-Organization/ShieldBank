@@ -32,14 +32,21 @@ backend/
     managers.py               UserManager: create_user, create_superuser
     urls.py, views.py         login, refresh, logout
   banking/                    Claudiu
-    models.py                 BankAccount, Transaction, AuditLog
-    services.py               transfer(), withdraw()
-    exceptions.py             AccountNotFound, InsufficientFunds, SameAccount
-    serializers.py            User → conturi → tranzacții
-    views.py                  auth, me, tranzacții, transfer, audit
+    models.py                 BankAccount, Transaction, Beneficiary
+    services.py               transfer(), withdraw(), credit_account(), debit_account()
+    exceptions.py             AccountNotFound, InsufficientFunds, SameAccount, CreditAccountError
+    serializers.py            User → conturi → tranzacții, beneficiari, plăți trimise
+    views.py                  me, tranzacții, transfer, plăți recente, beneficiari
     middleware.py             AuditMiddleware, RateLimitMiddleware
     alerts.py                 emailul pentru transferuri mari, pe thread
     management/commands/seed.py
+  cards/                      Claudiu
+    models.py                 Card (un card pe cont)
+    numbers.py                numărul de card: prefixul rețelei și cifra Luhn
+    crypto.py                 criptarea numărului și CVV-ul calculat din CARD_KEY
+    services.py               issue_card(), pay_with_card()
+    views.py                  listă, emitere, blocare, afișare cu parola, plată
+  loans/                      Dragoș: creditul și cardul de credit
   risk/                       Dragoș
     portfolio.py              randamentul și volatilitatea pe tip de cont
     montecarlo.py             simulate_chunk(), run_simulation()
@@ -56,9 +63,10 @@ backend/
     management/commands/race_db.py
 frontend/                     React + Vite + TypeScript, aspectul din docs/DESIGN.md
   src/api/                    Claudiu: cereri cu token, refresh, erori
-  src/components/             Claudiu: meniul, panoul cu soldul, tabelul de tranzacții
-  src/pages/                  Claudiu: Login, Accounts, History, Transfer
-  src/pages/                  Dragoș: Risk, Score
+  src/components/             Claudiu: meniul, panoul cu soldul, tabelul de tranzacții,
+                              BankCard, DetailSheet, BeneficiaryList, RecentTransfers
+  src/pages/                  Claudiu: Login, Accounts, History, Cards, Transfer
+  src/pages/                  Dragoș: Risk, Credit
   style.css                   Claudiu
 ```
 
@@ -71,6 +79,8 @@ erDiagram
   USER ||--o{ BANK_ACCOUNT : "are"
   BANK_ACCOUNT ||--o{ TRANSACTION : "trimite (from_account)"
   BANK_ACCOUNT ||--o{ TRANSACTION : "primește (to_account)"
+  BANK_ACCOUNT ||--o| CARD : "are cel mult un"
+  USER ||--o{ BENEFICIARY : "salvează"
   USER ||--o{ AUDIT_LOG : "face cereri"
   USER {
     int id PK
@@ -82,9 +92,29 @@ erDiagram
     int id PK
     int owner_id FK
     varchar iban "unic, RO + 22 caractere"
-    varchar kind "current, savings, investment"
+    varchar kind "current, savings, investment, credit"
     varchar currency "RON"
     decimal balance "14,2 și mereu >= 0"
+    decimal credit_limit "0, sau limita cardului de credit"
+    timestamptz created_at
+  }
+  CARD {
+    int id PK
+    int account_id FK "unic"
+    varchar network "visa, mastercard"
+    text pan_encrypted "numărul complet, criptat"
+    varchar pan_last4
+    smallint expiry_month
+    smallint expiry_year
+    varchar holder_name
+    varchar status "active, frozen"
+    timestamptz created_at
+  }
+  BENEFICIARY {
+    int id PK
+    int owner_id FK
+    varchar name
+    varchar iban "unic pentru fiecare client"
     timestamptz created_at
   }
   TRANSACTION {
@@ -92,7 +122,7 @@ erDiagram
     int from_account_id FK "gol la depunere"
     int to_account_id FK "gol la retragere"
     decimal amount "14,2 și mereu > 0"
-    varchar kind "transfer, deposit, withdrawal"
+    varchar kind "transfer, deposit, withdrawal, card_payment, loan_disbursement, loan_payment"
     varchar description
     timestamptz created_at
   }
@@ -115,7 +145,12 @@ erDiagram
 | `banking.BankAccount` | Soldul nu e niciodată negativ | `CheckConstraint(balance >= 0)` în bază și validare în `transfer()` |
 | `banking.BankAccount` | Banii nu sunt niciodată `float` | `DecimalField(max_digits=14, decimal_places=2)` |
 | `banking.Transaction` | Suma e pozitivă | `CheckConstraint(amount > 0)` |
-| `banking.Transaction` | Un transfer are ambele conturi, o depunere doar `to_account`, o retragere doar `from_account` | `CheckConstraint` pe `kind` |
+| `banking.Transaction` | Un transfer are ambele conturi. Depunerea și creditul primit au doar `to_account`, iar retragerea, plata cu cardul și rata au doar `from_account` | `CheckConstraint` pe `kind` |
+| `banking.BankAccount` | Contul de credit nu trece de limită: soldul e banii disponibili, iar datoria e `credit_limit − balance` | `CheckConstraint(balance <= credit_limit)` pentru `kind = credit`, plus `check_credit_limit()` în servicii |
+| `banking.BankAccount` | Din contul de credit nu pleacă transferuri, iar datoria o plătește doar titularul, cel mult cât e | `transfer()` aruncă `CreditAccountError` |
+| `banking.Beneficiary` | Același IBAN nu se salvează de două ori, cel mult 50 de beneficiari, IBAN-ul există în bancă și nu e al tău | `UniqueConstraint(owner, iban)` și verificări în serializer și în view |
+| `cards.Card` | Un singur card pe cont | `OneToOneField` spre cont |
+| `cards.Card` | Numărul complet nu stă în clar, iar CVV-ul nu se salvează deloc | Numărul e criptat cu Fernet, iar CVV-ul se calculează când e cerut, ca HMAC peste număr și expirare. Ambele chei se trag din `CARD_KEY` |
 | toate | Un client vede și mută bani doar din conturile lui | Fiecare query filtrează după `owner=request.user`, iar contul altcuiva dă 404 |
 
 Tipul contului (`kind`) contează pentru Monte Carlo: contul curent nu are randament, cel de economii are randament mic și sigur, iar cel de investiții are randament mai mare și riscant.
@@ -127,7 +162,11 @@ Ele stau în `backend/banking/services.py`, le scrie Claudiu în Pasul 4, iar Dr
 ```python
 def transfer(*, user, from_account_id: int, to_iban: str, amount: Decimal, description: str = "") -> Transaction
 def withdraw(*, account_id: int, amount: Decimal) -> Transaction
+def credit_account(*, account_id: int, amount: Decimal, kind: str, description: str = "") -> Transaction
+def debit_account(*, account_id: int, amount: Decimal, kind: str, description: str = "") -> Transaction
 ```
+
+`credit_account()` și `debit_account()` mută bani într-un singur cont și scriu tranzacția cu tipul primit: plata cu cardul folosește `debit_account(kind=card_payment)`, iar creditul lui Dragoș folosește `credit_account(kind=loan_disbursement)` și `debit_account(kind=loan_payment)`. `withdraw()` e acum `debit_account(kind=withdrawal)`.
 
 - Amândouă rulează în `transaction.atomic()` și blochează rândurile cu `select_for_update()`.
 - `transfer()` blochează cele două conturi mereu în ordinea crescătoare a `id`-ului. Dacă Ana îi trimite lui Mihai și Mihai îi trimite Anei în aceeași secundă, ambele cereri cer întâi lacătul pe contul cu `id` mai mic, deci nu se pot aștepta una pe alta la nesfârșit (deadlock).
@@ -138,6 +177,7 @@ def withdraw(*, account_id: int, amount: Decimal) -> Transaction
 | `AccountNotFound` | Contul nu există sau nu e al utilizatorului | 404 |
 | `InsufficientFunds` | Soldul e mai mic decât suma | 400 |
 | `SameAccount` | Trimiți în același cont | 400 |
+| `CreditAccountError` | Transfer din contul de credit, plată peste datorie sau datoria altcuiva | 400 |
 
 ## API
 
@@ -333,6 +373,36 @@ Datele de antrenare sunt sintetice: comanda `train_scoring` generează clienți 
 ]
 ```
 
+### Plăți recente și beneficiari
+
+**`GET /api/transfers/recent/`** → 200, ultimele 10 transferuri trimise de client, din toate conturile lui. Fiecare are `from_account`, `to_iban`, `amount`, `currency` și `description`, adică tot ce trebuie ca să completezi din nou formularul. „Repetă” doar completează formularul. Banii pleacă tot prin `POST /api/transfers/`, care verifică totul din nou.
+
+**`GET /api/beneficiaries/`** → 200, beneficiarii clientului, în ordinea numelui.
+
+**`POST /api/beneficiaries/`** cu `{"name": "Mihai Ionescu", "iban": "RO69 SHBK 0000 0000 0000 0004"}` → 201. IBAN-ul se salvează fără spații.
+→ 400 `{"iban": ["Ai salvat deja beneficiarul ăsta."]}`, sau IBAN-ul nu există, sau e contul tău
+→ 400 `{"detail": "Ai deja 50 de beneficiari. Șterge unul ca să adaugi altul."}`
+
+**`PATCH /api/beneficiaries/{id}/`** cu `{"name": "…"}` → 200. **`DELETE`** → 204. **`GET /api/beneficiaries/{id}/payments/`** → 200, ultimele 10 transferuri către el. Beneficiarul altui client dă 404 la toate trei.
+
+### Carduri
+
+**`GET /api/cards/`** → 200, cardurile clientului, doar cu ultimele 4 cifre:
+
+```json
+[
+  { "id": 1, "account": 1, "account_kind": "current", "account_iban": "RO53SHBK0000000000000001", "network": "visa", "last4": "9446", "holder_name": "ANA POPESCU", "expiry_month": 12, "expiry_year": 2030, "status": "active", "created_at": "2026-12-14T15:50:00+02:00" }
+]
+```
+
+**`POST /api/cards/`** cu `{"account": 1, "network": "visa"}` → 201. Contul altui client dă 404, al doilea card pe același cont dă 400, iar contul de credit dă 400, pentru că acel card se cere din pagina Credit.
+
+**`PATCH /api/cards/{id}/`** cu `{"status": "frozen"}` sau `"active"` → 200.
+
+**`POST /api/cards/{id}/reveal/`** cu `{"password": "…"}` → 200 `{"number", "cvv", "expiry_month", "expiry_year", "holder_name"}`, cu `Cache-Control: no-store`. Parola greșită dă 403 `{"password": ["Parola nu e corectă."]}`. Cererea are aceeași limită de încercări ca login-ul, deci după `LOGIN_RATE_LIMIT_REQUESTS` încercări primește 429.
+
+**`POST /api/cards/{id}/payments/`** cu `{"merchant": "Farmacie", "amount": "120.50"}` → 201 cu tranzacția `card_payment`, cu descrierea „Card •• 9446 · Farmacie”. Cardul blocat, cardul expirat sau soldul prea mic dau 400. E o plată simulată: banii ies din cont, dar nu ajung la niciun comerciant.
+
 ### Rate limiting
 
 `RateLimitMiddleware` numără cererile fiecărui IP către `/api/` într-o fereastră care alunecă: dacă ultimele 60 de secunde au mai mult de `RATE_LIMIT_REQUESTS` cereri, răspunde:
@@ -411,7 +481,8 @@ Toate verificările se fac în backend. Frontendul nu are reguli proprii pentru 
 | Furtul tokenului | `access` stă doar în memorie și expiră în 15 minute. `refresh` stă în `sessionStorage`, se schimbă la fiecare folosire, iar cel vechi intră pe lista neagră. Mai multe cereri care primesc 401 în același timp împart un singur `refresh` |
 | Clickjacking (pagina pusă într-un iframe) | Render trimite `X-Frame-Options: DENY` și `frame-ancestors 'none'` (în `render.yaml`) |
 | Scurgeri prin `Referer` | `Referrer-Policy: no-referrer` |
-| Transfer trimis de două ori | Butonul e dezactivat cât rulează cererea, iar transferul cere o confirmare înainte |
+| Transfer trimis de două ori | Butonul e dezactivat cât rulează cererea, iar transferul cere o confirmare înainte, inclusiv când vine din „Repetă” |
+| Datele cardului rămase pe ecran | Numărul complet și CVV-ul vin doar după parolă, stau doar în memoria paginii și dispar după 30 de secunde |
 
 `VITE_API_URL` e publică: orice variabilă cu prefixul `VITE_` ajunge în fișierele trimise browserului. În `frontend/` nu stă nicio cheie sau parolă.
 
@@ -420,6 +491,7 @@ Toate verificările se fac în backend. Frontendul nu are reguli proprii pentru 
 | Variabilă | Exemplu local | Pentru ce |
 |---|---|---|
 | `SECRET_KEY` | un șir lung, generat | Semnează tokenurile JWT. Fără valoare implicită |
+| `CARD_KEY` | un șir lung, generat | Criptează numerele de card și calculează CVV-ul. Fără valoare implicită. Odată ce există carduri nu se mai schimbă, altfel numerele salvate nu se mai pot citi |
 | `DEBUG` | `True` | `False` pe Render |
 | `DATABASE_URL` | `postgres://shieldbank:<parola>@localhost:5432/shieldbank` | Conexiunea la Postgres. Parola e cea din `POSTGRES_PASSWORD` |
 | `ALLOWED_HOSTS` | `localhost,127.0.0.1` | |
