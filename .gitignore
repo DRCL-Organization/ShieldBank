@@ -234,3 +234,4 @@ Thumbs.db
 *:Zone.Identifier
 
 backend/staticfiles/
+!frontend/src/lib/
