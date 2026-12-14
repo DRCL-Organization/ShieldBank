@@ -1,6 +1,6 @@
 # Designul ShieldBank
 
-Aici sunt deciziile de aspect pentru tot frontendul: login, conturi, transfer, risc și scor. Culorile, fonturile și mărimile se iau doar de aici. Dacă ai nevoie de ceva ce nu e în fișierul ăsta, îl adaugi întâi aici.
+Aici sunt deciziile de aspect pentru tot frontendul: login, conturi, carduri, transfer, risc și credit. Culorile, fonturile și mărimile se iau doar de aici. Dacă ai nevoie de ceva ce nu e în fișierul ăsta, îl adaugi întâi aici.
 
 ## Cum îl construim
 
@@ -8,7 +8,7 @@ Aici sunt deciziile de aspect pentru tot frontendul: login, conturi, transfer, r
 |---|---|---|
 | Aplicația | React + Vite + TypeScript, în `frontend/` | O singură aplicație pentru toate paginile, cu meniul, stările și formatarea banilor scrise o dată |
 | Stil | Tailwind CSS, cu culorile, mărimile și colțurile din fișierul ăsta puse ca variabile în tema lui | Componentele pot folosi doar valorile de aici |
-| Rute | React Router: `/login`, `/conturi`, `/conturi/:id/istoric`, `/transfer`, `/risc`, `/scor`, `/audit` | Refresh-ul și butonul înapoi merg pe orice pagină |
+| Rute | React Router: `/login`, `/conturi`, `/conturi/:id/istoric`, `/carduri`, `/transfer`, `/risc`, `/credit` (`/scor` duce aici), `/audit` | Refresh-ul și butonul înapoi merg pe orice pagină |
 | Date de la API | TanStack Query | Încărcarea, eroarea și reîncărcarea după un transfer vin gata făcute |
 | Panoul de detalii | Elementul `<dialog>` din browser, deschis cu `showModal()` | Focusul rămâne în panou, Escape îl închide, iar restul paginii nu mai poate fi atins. Fără bibliotecă în plus |
 | Histograma | SVG desenat de noi, în `LossHistogram.tsx` | Sunt doar 24 de bare și două linii. Desenate direct, arată exact ca în fișierul ăsta și nu au nevoie de stiluri inline, pe care CSP-ul le blochează |
@@ -34,7 +34,7 @@ Paleta 04, Monocrom & Argintiu. Nicio altă culoare în afară de cele de aici.
 | Fundalul paginii | `--canvas` | `#F5F5F5` | Fundalul paginii |
 | Suprafață | `--surface` | `#FFFFFF` | Panouri, formulare, tabele |
 | Text și acțiune principală | `--primary` | `#111111` | Titluri, sume, butonul principal, elementul curent din meniu, panoul cu soldul |
-| Hover și card | `--primary-hover` | `#262626` | Hover pe butonul negru |
+| Hover și card | `--primary-hover` | `#262626` | Hover pe butonul negru, cardul de debit |
 | Text secundar | `--muted` | `#6B7280` | Etichete, date, IBAN-ul scurt, antetele de tabel, borduri de input |
 | Linii | `--line` | `#E5E5E5` | Linii între rânduri, marginea panourilor; text mic pe panoul negru |
 | Încasări | `--good` | `#15803D` | Sume intrate, „Eligibil” |
@@ -60,7 +60,7 @@ Paleta 04, Monocrom & Argintiu. Nicio altă culoare în afară de cele de aici.
 
 ## Text
 
-- **Font:** IBM Plex Sans pentru tot, IBM Plex Mono doar pentru IBAN și numărul tranzacției. Plex are ș și ț cu virgulă dedesubt și cifre de lățime egală pentru coloanele de sume. Varianta Mono deosebește clar `0` de `O` și `1` de `I`, iar într-un IBAN contează. Fonturile nu se încarcă de pe Google Fonts. Am verificat fișierele: cifrele din Plex Sans au toate aceeași lățime chiar fără `tnum`, iar ș și ț sunt în setul `latin-ext`. Încărcăm doar seturile `latin` și `latin-ext`.
+- **Font:** IBM Plex Sans pentru tot, IBM Plex Mono doar pentru IBAN, numărul tranzacției și numărul cardului. Plex are ș și ț cu virgulă dedesubt și cifre de lățime egală pentru coloanele de sume. Varianta Mono deosebește clar `0` de `O` și `1` de `I`, iar într-un IBAN contează. Fonturile nu se încarcă de pe Google Fonts. Am verificat fișierele: cifrele din Plex Sans au toate aceeași lățime chiar fără `tnum`, iar ș și ț sunt în setul `latin-ext`. Încărcăm doar seturile `latin` și `latin-ext`.
 - **Cifre:** `font-variant-numeric: tabular-nums` pe orice sumă, ca virgulele să cadă una sub alta.
 - **Mărimi:** 14 / 16 / 20 / 28 / 48 px.
   - 14: etichete, antetele de tabel, date, text secundar
@@ -95,9 +95,9 @@ Paleta 04, Monocrom & Argintiu. Nicio altă culoare în afară de cele de aici.
 
 ### Meniul
 
-- **Desktop:** bară sus, pe alb, cu o linie dedesubt. În stânga, numele „ShieldBank” scris cu 600. Urmează legăturile Conturi, Transfer, Risc și Scor de credit. În dreapta, numele clientului și „Ieșire”. Pagina curentă are textul în `--primary` și o linie de 2 px dedesubt. Celelalte sunt în `--muted`.
-- **Telefon:** bară jos, fixă, cu patru cuvinte și fără iconițe: Conturi, Transfer, Risc, Scor. Pagina curentă are o linie de 2 px deasupra. Numele și „Ieșire” urcă într-o bară subțire, sus.
-- **De ce:** avem patru locuri, iar patru încap ca text atât pe desktop, cât și pe telefon. Un meniu lateral ar fi prea mult pentru patru legături.
+- **Desktop:** bară sus, pe alb, cu o linie dedesubt. În stânga, numele „ShieldBank” scris cu 600. Urmează legăturile Conturi, Carduri, Transfer, Risc și Credit, plus Audit pentru staff. În dreapta, numele clientului și „Ieșire”. Pagina curentă are textul în `--primary` și o linie de 2 px dedesubt. Celelalte sunt în `--muted`.
+- **Telefon:** bară jos, fixă, cu cinci cuvinte și fără iconițe: Conturi, Carduri, Transfer, Risc, Credit (șase cu Audit). Pagina curentă are o linie de 2 px deasupra. Numele și „Ieșire” urcă într-o bară subțire, sus.
+- **De ce:** avem cinci locuri, iar cinci cuvinte scurte încap ca text și pe un telefon de 390 px. Un meniu lateral ar fi prea mult pentru cinci legături.
 
 ### Conturi (prima pagină după login)
 
@@ -127,6 +127,8 @@ Paleta 04, Monocrom & Argintiu. Nicio altă culoare în afară de cele de aici.
 - Activitatea e un tabel pe alb: oră, descriere, cealaltă parte (IBAN scurt sau „Depunere” / „Retragere”), sumă. Antetele de zi stau pe rândul lor, cu 14 px și 600.
 - Un clic pe un rând deschide detaliile tranzacției.
 - Lângă IBAN-ul contului selectat e butonul „Copiază IBAN”, care devine „Copiat” timp de 2 secunde.
+- Cardul contului selectat stă înaintea soldului total: în stânga panoului negru pe desktop, deasupra lui pe telefon. Un clic pe card duce la `/carduri?cont=<id>`. Dacă contul n-are card, locul lui e un dreptunghi de aceeași mărime, cu margine punctată `--muted` pe alb și textul „Contul ăsta n-are card. Emite unul”.
+- Contul de credit apare în rândul de conturi ca „Card de credit”, cu banii disponibili, dar nu intră în soldul total: sunt banii băncii, nu ai clientului.
 
 **Pe telefon:** panoul negru ocupă toată lățimea, cu soldul la 36 px și butonul „Transfer nou” dedesubt, pe toată lățimea. Conturile devin o listă: tipul și IBAN-ul scurt în stânga, soldul în dreapta. Activitatea are două rânduri pe tranzacție: descrierea și suma pe primul, ora și cealaltă parte pe al doilea, în `--muted`.
 
@@ -134,7 +136,8 @@ Paleta 04, Monocrom & Argintiu. Nicio altă culoare în afară de cele de aici.
 
 - **Desktop:** panou pe dreapta, lângă tabel, despărțit de el printr-o linie. Se închide cu × sau cu Escape.
 - **Telefon:** foaie care urcă de jos, cu colțurile de sus de 10 px.
-- **Conținut:** suma mare, cu semn și culoare, și data completă. Dedesubt, o listă „etichetă în stânga, valoare în dreapta”: Tip (Transfer, Depunere, Retragere), Din contul, Către (IBAN întreg), Descriere, Nr. tranzacție, Stare: Finalizată. Fără butoane: nu avem extras PDF și nici confirmări de trimis.
+- **Conținut:** suma mare, cu semn și culoare, și data completă. Dedesubt, o listă „etichetă în stânga, valoare în dreapta”: Tip (Transfer, Depunere, Retragere, Plată cu cardul, Credit primit, Rată credit), Din contul, Către (IBAN întreg), Descriere, Nr. tranzacție, Stare: Finalizată.
+- La un transfer trimis, jos e butonul „Repetă tranzacția”. Deschide pagina Transfer cu formularul completat și cu butonul deja pe „Confirmă transferul de …”. Banii pleacă abia după confirmare, iar serverul verifică totul din nou. Alte butoane nu sunt: nu avem extras PDF.
 
 ### Istoricul contului
 
@@ -164,7 +167,41 @@ Același tabel ca la activitate, câte 20 pe pagină, cu „Pagina anterioară�
 - Reușit: în locul formularului apare „Transfer trimis”, cu suma, destinatarul și noul sold, plus „Fă alt transfer” și „Vezi în istoric”.
 - Formularul nu verifică nimic în browser. Trimite ce a scris clientul, iar serverul decide. Erorile pe câmp (`{"amount": [...]}`) apar sub câmpul lor, în `--bad`. Erorile generale (`{"detail": ...}`, de exemplu fonduri insuficiente sau cont inexistent) apar deasupra butonului.
 - Suma se poate scrie și românește: „6.000,50” pleacă spre API ca `6000.50`. Doar convertim formatul, fără să verificăm valoarea.
+- „Din contul” nu arată contul de credit: din el se plătește doar cu cardul.
+- Sub rezumat, în coloana din dreapta (sub formular pe telefon), stau două liste pe alb:
+  - **Beneficiari:** nume și IBAN scurt pe fiecare rând. Un clic pe rând pune IBAN-ul în formular și numele în rezumat, la „Către”. Butonul „Detalii” de pe rând deschide panoul beneficiarului (același panou ca la tranzacție): numele, care se poate schimba, ultimele plăți către el, fiecare cu „Repetă”, și „Șterge beneficiarul”, care cere confirmarea pe loc, ca transferul.
+  - **Plăți recente:** ultimele 10 transferuri trimise: către cine (numele beneficiarului dacă e salvat, altfel IBAN-ul scurt), descrierea, suma, și butonul „Repetă”, care completează formularul și îl duce direct la confirmare.
+  - Goale, spun ce ai de făcut: „Nu ai beneficiari salvați. După un transfer către un IBAN nou, îl poți salva cu un clic.” și „Nu ai trimis încă bani.”
+- Plățile anterioare se deschid cu un buton vizibil, nu ținând apăsat: ținutul apăsat nu se vede și nu merge cu mouse-ul sau cu tastatura.
+- După un transfer reușit către un IBAN care nu e salvat și nu e al tău, „Transfer trimis” are și un câmp „Nume beneficiar” cu butonul „Salvează beneficiarul”, care devine „Beneficiar salvat”.
 
+### Cardul
+
+Cardul e desenat în pagină, nu e o imagine. Are proporțiile unui card adevărat (85,6 × 54 mm) și cel mult 340 px lățime.
+
+```
+┌──────────────────────────────────────┐
+│ ⛉ ShieldBank                  Debit  │
+│ ▭ (cipul)                            │
+│                                      │
+│ •••• •••• •••• 4821                  │
+│ ANA POPESCU      12/30          VISA │
+└──────────────────────────────────────┘
+```
+
+- Fundal `--primary-hover` pentru cardul de debit și `--primary` pentru cel de credit, cu colțuri de 10 px. Textul e alb, iar etichetele mici sunt în `--line`, ca pe panoul cu soldul.
+- Cipul e un dreptunghi `--line` cu linii subțiri `--muted`: argintiul din paletă, fără auriu.
+- Numărul e în Plex Mono, 20 px, grupat câte 4. Ascuns, arată doar ultimele 4 cifre.
+- Rețeaua e scrisă ca text, „VISA” sau „Mastercard”, cu 600. Fără siglele oficiale.
+- Sus în dreapta scrie „Debit” sau „Credit”. Cardul blocat are acolo „Blocat temporar”, cu o margine de 1 px `--line` în jurul cuvintelor.
+
+### Carduri
+
+- Sus, același rând de conturi ca pe pagina Conturi. Contul ales e în adresă (`?cont=<id>`).
+- Dedesubt, pe desktop, cardul în stânga și un panou alb în dreapta, cu perechi etichetă–valoare: Cont, Rețea, Titular, Valabil până la, Stare. Sub ele, două butoane secundare: „Arată datele cardului” și „Blochează temporar” (sau „Deblochează”). Pe telefon, panoul coboară sub card.
+- „Arată datele cardului” deschide același panou ca detaliile tranzacției: „Scrie parola contului ca să vezi numărul complet și CVV-ul.”, câmpul de parolă și butonul „Arată datele”. Parola greșită apare sub câmp. După ce merge, panoul se închide, iar cardul arată numărul complet și CVV-ul. Butonul devine „Ascunde datele (27 s)”, cu secundele numărând în jos. La zero, datele dispar singure.
+- Sub ele, panoul „Simulează o plată cu cardul”: Comerciant, Suma și butonul „Plătește cu cardul”. Răspunsul apare sub buton: „Plată de 120,50 RON la Farmacie. Sold nou: 879,50 RON.” sau eroarea de la server (card blocat, expirat, fonduri insuficiente). Titlul spune că e o simulare, ca să nu pară o plată reală.
+- Contul fără card: în locul cardului, dreptunghiul punctat. În panoul din dreapta, „Emite un card pentru contul ăsta”, cu alegerea rețelei (Visa sau Mastercard, ca selectorul de la Risc) și butonul „Emite cardul”. Pentru contul de credit, textul trimite la pagina Credit.
 ### Login
 
 - Un singur panou alb pe fundalul paginii, centrat, de 400 px: „ShieldBank”, email, parolă cu butonul „Arată” / „Ascunde”, apoi butonul negru „Intră în cont” pe toată lățimea.
@@ -179,7 +216,9 @@ Același tabel ca la activitate, câte 20 pe pagină, cu „Pagina anterioară�
 - Histograma pierderilor: bare în `--primary-hover`, iar barele dincolo de VaR 99% în `--bad`. Două linii verticale subțiri la VaR 95% și VaR 99%, cu eticheta scrisă direct lângă ele. Grilă în `--line`, axe cu text de 14 px în `--muted`. Fără legendă, fără umbre, fără gradient. Când treci cu mouse-ul peste o bară sau o atingi, bara devine `--muted`, iar rândul de deasupra graficului spune intervalul și câte scenarii au căzut în el: „Pierdere între 500 și 1.000 RON: 24.000 de scenarii”.
 - Tabelul de speedup: Procese, Timp (s), Speedup, Eficiență, cu cifrele aliniate la dreapta.
 
-### Scor de credit
+### Credit
+
+Pagina se numește Credit și pornește cu scorul. Dragoș adaugă aici creditul și cardul de credit (vezi `docs/PLAN.md`, etapa 2).
 
 - Scorul la 48 px, „72 din 100”.
 - Dedesubt, o bară orizontală de la 0 la 100: fundal `--line`, umplută cu `--primary` până la scor, cu un semn vertical la 60 și eticheta „Prag: 60”. Fără cadran circular.
@@ -187,9 +226,7 @@ Același tabel ca la activitate, câte 20 pe pagină, cu „Pagina anterioară�
 - Cele 3 motive, ca listă: eticheta în română, valoarea formatată (`4.800,00 RON`, `62%`, `2 zile`) și efectul scris: „crește scorul” sau „scade scorul”.
 - Modelul folosit, cu 14 px, în `--muted`: „Calculat cu regresia logistică”.
 
-### Audit (extra, doar staff, încă nefăcut)
-
-Nu există încă în aplicație: API-ul nu are `GET /api/audit/`, iar `/api/me/` nu spune dacă utilizatorul e staff. Când apar amândouă, pagina arată așa:
+### Audit (doar staff)
 
 Tabel dens, cu rânduri de 40 px: oră, IP, email, metodă, cale, status, latență în ms. Cererile blocate au statusul `429` scris în `--warning`. Cele mai noi sunt primele.
 
@@ -234,7 +271,7 @@ Cu `prefers-reduced-motion`, totul apare direct, fără animație.
 Le scriem aici ca să nu le adauge nimeni înapoi:
 
 - **Login cu QR, „Ține-mă minte”, „Ai uitat datele de acces?”.** Nu avem nimic din ele în backend, iar tokenurile stau intenționat în `sessionStorage`.
-- **Carduri, schimb valutar, extras PDF.** Nu le avem în backend. Un buton care nu face nimic e mai rău decât niciun buton.
+- **Schimb valutar, extras PDF, PIN.** Nu le avem în backend. Un buton care nu face nimic e mai rău decât niciun buton.
 - **Graficul mic al soldului pe luni.** API-ul nu dă istoricul soldului.
 - **Căutare, filtre pe categorii, coloana „Categorie”.** Tranzacțiile nu au categorie, iar API-ul nu filtrează.
 - **Coloana „Stare” în tabel.** Toate tranzacțiile sunt finalizate pe loc. Starea apare doar în detalii.
