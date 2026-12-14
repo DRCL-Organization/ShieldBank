@@ -7,7 +7,7 @@ Acesta e contractul dintre Claudiu și Dragoș. Numele de aici (tabele, câmpuri
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"primaryColor": "#FFFFFF", "primaryTextColor": "#1B1F23", "primaryBorderColor": "#1B1F23", "lineColor": "#5A6570", "fontFamily": "Arial"}}}%%
 flowchart LR
-  browser["Frontend HTML + JS<br/>localhost:5500"] -- "JSON, token JWT în header" --> mw["Middleware<br/>audit + rate limit"]
+  browser["Frontend React<br/>localhost:5500"] -- "JSON, token JWT în header" --> mw["Middleware<br/>audit + rate limit"]
   mw --> api["Django + DRF<br/>localhost:8000"]
   api --> db[("PostgreSQL")]
   api -- "100.000 simulări, în bucăți" --> pool["ProcessPoolExecutor<br/>risk"]
@@ -54,10 +54,11 @@ backend/
     race_memory.py            race condition pe un cont din memorie
     load_test.py              100 de cereri din mai multe thread-uri
     management/commands/race_db.py
-frontend/
-  index.html, api.js, app.js  Claudiu: login, conturi, transfer
-  risk.html, risk.js          Dragoș
-  score.html, score.js        Dragoș
+frontend/                     React + Vite + TypeScript, aspectul din docs/DESIGN.md
+  src/api/                    Claudiu: cereri cu token, refresh, erori
+  src/components/             Claudiu: meniul, panoul cu soldul, tabelul de tranzacții
+  src/pages/                  Claudiu: Login, Accounts, History, Transfer
+  src/pages/                  Dragoș: Risk, Score
   style.css                   Claudiu
 ```
 

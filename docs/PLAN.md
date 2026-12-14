@@ -41,7 +41,7 @@ Ce e simulat: clienții sunt generați de comanda `seed`, datele de antrenare pe
 | Server | Django 5 + Django REST Framework |
 | Bază de date | PostgreSQL în Docker. Pe SQLite `select_for_update` e ignorat și testul de concurență n-ar dovedi nimic |
 | Login | User cu login pe email și JWT (`djangorestframework-simplejwt`), ca în laboratorul 5 și Cursul 5 |
-| Frontend | Separat de backend, pe alt port: HTML + JS, cu Chart.js pentru grafice. Cu deadline mâine, fără React |
+| Frontend | Separat de backend, pe alt port: React + Vite + TypeScript, cu Tailwind CSS, React Router, TanStack Query și Recharts pentru grafice. Aspectul e decis în `docs/DESIGN.md` |
 | Configurare | `django-environ`, `.env` în `.gitignore`, `.env.example` în repo |
 | Email | Backend de consolă, SMTP Mailtrap opțional |
 | Concurență | `threading`, `concurrent.futures`, NumPy |
@@ -61,8 +61,10 @@ backend/
   scoring/      trăsături, antrenare, model, endpoint         (Dragoș)
   stress/       race condition, script de încărcare           (Dragoș)
 frontend/
-  index.html, api.js, login, conturi, transfer                (Claudiu)
-  risk.html, score.html                                       (Dragoș)
+  src/api/          cereri cu token, refresh, erori               (Claudiu)
+  src/components/   meniul, panoul cu soldul, tranzacțiile        (Claudiu)
+  src/pages/        Login, Accounts, History, Transfer            (Claudiu)
+  src/pages/        Risk, Score                                   (Dragoș)
 docs/
 ```
 
@@ -109,10 +111,10 @@ Gata când: transferul de 6.000 RON afișează emailul în consolă.
 **Pasul 6. Middleware.** (gata) `AuditMiddleware` (ip, user, metodă, cale, status, latență, header `X-Response-Time`) și `RateLimitMiddleware` (fereastră glisantă per IP, răspuns 429 cu `Retry-After`, limita din `.env`), cu limită separată și mai mică pentru login.
 Gata când: testul arată că cererea peste limită primește 429 și că fiecare cerere apare în `AuditLog`.
 
-**Pasul 7. CORS și frontendul de bază.** (backend gata: CORS din `CORS_ALLOWED_ORIGINS`, cu `Retry-After` și `X-Response-Time` citibile din browser; frontendul rămâne) `django-cors-headers` doar pentru originea frontendului. În `frontend/`: `api.js` (cereri cu `Authorization: Bearer`, refresh când expiră tokenul, tratarea erorilor), meniul comun, paginile de login, conturi și transfer, cu stări de încărcare, gol și eroare.
+**Pasul 7. CORS și frontendul de bază.** (backend gata: CORS din `CORS_ALLOWED_ORIGINS`, cu `Retry-After` și `X-Response-Time` citibile din browser; frontendul rămâne) `django-cors-headers` doar pentru originea frontendului. În `frontend/`, aplicația React cu Vite, cu culorile și fonturile din `docs/DESIGN.md` puse în tema Tailwind: clientul de API din `src/api/` (cereri cu `Authorization: Bearer`, refresh când expiră tokenul, tratarea erorilor), meniul comun, paginile de login, conturi, istoric și transfer, cu stări de încărcare, gol și eroare.
 Gata când: din browser te poți loga, îți vezi conturile și faci un transfer.
 
-➜ **Sincronizare 3:** Dragoș folosește `api.js` și meniul pentru paginile lui.
+➜ **Sincronizare 3:** Dragoș folosește clientul de API și componentele comune pentru paginile lui.
 
 **Pasul 8. Securizare și deploy.** (securizarea și `render.yaml` gata, `check --deploy` curat. Rămâne: în Render, New → Blueprint; completezi `CORS_ALLOWED_ORIGINS` și `ADMIN_URL` (o cale greu de ghicit, terminată cu `/`); seed-ul de pe laptop cu adresa externă a bazei citită cu `read -s`, nu scrisă în comandă. Apoi verifici `TRUSTED_PROXY_HOPS`: trimiți o cerere cu header-ul `X-Forwarded-For: 1.2.3.4` și te uiți în audit: IP-ul tău real înseamnă corect, `1.2.3.4` înseamnă prea mare (scazi 1), un IP Render sau Cloudflare înseamnă prea mic (crești 1).) `DEBUG=False`, `SECRET_KEY` doar din mediu, fără valoare implicită, `ALLOWED_HOSTS`, HTTPS, CORS doar pentru adresa frontendului de pe Render, IP-ul real luat corect din spatele proxy-ului pentru rate limiting (se schimbă doar `client_ip()` din `audit/middleware.py`), gunicorn cu un singur proces și mai multe fire, pentru că limitatorul ține cererile în memoria procesului, parole noi pentru utilizatorii din seed și pentru admin. Apoi deploy pe Render, `migrate` și `seed` pe baza de acolo.
 Gata când: `python manage.py check --deploy` nu mai dă avertismente și aplicația merge de la adresa publică.
@@ -129,13 +131,13 @@ Gata când: fără lock soldul iese greșit, cu lock iese corect la toate rulăr
 **Pasul 2. Motorul Monte Carlo și benchmark-ul.** `risk/montecarlo.py`: funcție pură `simulate_chunk(n, seed, portfolio)` cu randamentele pe 30 de zile ale conturilor de economii și investiții, VaR 95%/99% și CVaR. Simulările se împart în bucăți pe `ProcessPoolExecutor`, cu semințe din `numpy.random.SeedSequence.spawn`. Comanda `benchmark_var` rulează 100.000 de simulări cu 1, 2, 4 și `os.cpu_count()` procese și salvează timpul, speedup-ul și eficiența în JSON.
 Gata când: același seed dă același VaR, VaR 99% ≥ VaR 95%, iar tabelul are cifre reale, măsurate pe laptop.
 
-**Pasul 3. Endpointul și pagina de risc.** `GET /api/risk/var/?simulations=100000` pentru portofoliul clientului logat, cu plafon de simulări, distribuția pierderilor și rezultatul benchmark-ului. Pagina `risk.html`: butonul „Rulează simularea”, VaR 95% și 99%, histograma cu Chart.js și tabelul de speedup.
+**Pasul 3. Endpointul și pagina de risc.** `GET /api/risk/var/?simulations=100000` pentru portofoliul clientului logat, cu plafon de simulări, distribuția pierderilor și rezultatul benchmark-ului. Pagina `/risc` din frontend: butonul „Rulează simularea”, VaR 95% și 99%, histograma cu Recharts și tabelul de speedup.
 Gata când: pagina de risc merge din browser și arată doar conturile clientului logat.
 
 **Pasul 4. Credit scoring.** În `scoring/`: trăsături din istoric (venit lunar mediu, raport cheltuieli/venit, volatilitatea soldului, zile cu sold sub 100 RON, vechimea contului), un generator de date sintetice etichetate, Naive Bayes gaussian scris de mână (`fit`, `predict`, probabilitatea a priori, media și varianța pe clasă), comparat cu regresia logistică din scikit-learn; acuratețe, matrice de confuzie și F1 pe setul de test, ca în laboratorul 6; modelul ales salvat cu joblib. Comanda `train_scoring`.
 Gata când: comanda afișează comparația celor două modele și salvează modelul mai bun.
 
-**Pasul 5. Endpointul și pagina de scor.** `GET /api/credit-score/` cu scor 0–100, decizie și cele 3 trăsături care au tras scorul cel mai mult în sus sau în jos. Pagina `score.html` le arată pe toate, cu motivele scrise în română.
+**Pasul 5. Endpointul și pagina de scor.** `GET /api/credit-score/` cu scor 0–100, decizie și cele 3 trăsături care au tras scorul cel mai mult în sus sau în jos. Pagina `/scor` din frontend le arată pe toate, cu motivele scrise în română.
 Gata când: pagina de scor arată scorul Anei din browser.
 
 **Pasul 6. Race condition pe bază de date.** Comanda `race_db`: resetează soldul și pornește 50 de fire. Varianta nesigură citește soldul, scade în Python și salvează, fără lock și fără `F()`. Varianta sigură folosește `withdraw()` cu `select_for_update`. Fiecare fir își închide conexiunea. Raport: sold așteptat, sold obținut, retrageri pierdute.
